@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OpcUaGdsPush.TestServer\OpcUaGdsPush.TestServer.csproj" />
+    <ProjectReference Include="..\..\src\OpcUaGdsPush.Testing\OpcUaGdsPush.Testing.csproj" />
   </ItemGroup>
 
 </Project>

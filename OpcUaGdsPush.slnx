@@ -6,6 +6,7 @@
     <Project Path="src/OpcUaGdsPush.Testing/OpcUaGdsPush.Testing.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/OpcUaGdsPush.Core.Tests/OpcUaGdsPush.Core.Tests.csproj" />
     <Project Path="tests/OpcUaGdsPush.StackBehavior.Tests/OpcUaGdsPush.StackBehavior.Tests.csproj" />
     <Project Path="tests/OpcUaGdsPush.TestServer/OpcUaGdsPush.TestServer.csproj" />
   </Folder>
