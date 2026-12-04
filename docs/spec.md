@@ -106,14 +106,20 @@ Signing is an abstraction of the core. The cert-manager signer is a separate pac
 - Implementations: the local test signer in the testing package (in-memory CA, for development and tests only, optionally with a CRL), the cert-manager signer as a separate package. Further signers (direct Vault, step-ca, EST) are possible as third-party packages without changes to core.
 
 **Renewal workflow**
+
+The server validates `UpdateCertificate` against its committed trust list and ignores the issuer certificates passed with the call (OPC 10000-12 §7.10.5). The trust list must therefore be applied before the certificate, in a separate transaction (see `docs/adr/0001-stack-2.0-push.md`).
+
 1. Open a session to the server with SignAndEncrypt and a SecurityAdmin user.
-2. `CreateSigningRequest` with key regeneration and the requested subject.
-3. Hand the CSR to the signer and wait for the result (timeout; a rejection aborts the workflow with a typed error).
-4. Validate the result (see validation); on failure nothing is pushed.
-5. `UpdateCertificate` with certificate and issuer chain.
-6. Write the trust list (Open/Write/CloseAndUpdate) with CA certificates, CRLs and additional entries.
-7. `ApplyChanges`. The server then closes channels that use the old certificate. The core reconnects, checks that the new certificate is active and returns the result.
+2. Read the trust list. If it differs from the desired content (CA certificates, CRLs, additional entries), write it (Open/Write/CloseAndUpdate), call `ApplyChanges` and reconnect with a new session.
+3. `CreateSigningRequest` with key regeneration and the requested subject.
+4. Hand the CSR to the signer and wait for the result (timeout; a rejection aborts the workflow with a typed error).
+5. Validate the result (see validation); on failure nothing is pushed and the staged CSR is cancelled.
+6. `UpdateCertificate` with certificate and issuer chain.
+7. `ApplyChanges`. The server then closes channels that use the old certificate.
+8. Reconnect with a new session, check that the new certificate is active and return the result.
 - Only one transaction per server at a time. On `Bad_TransactionPending` the core returns a typed error; the consumer retries with backoff. If a step before `ApplyChanges` fails, the core calls `CancelChanges`.
+- A failure between the two transactions leaves a consistent state: the applied trust list accepts both the old and the new certificate.
+- A CA rollover adds the new CA to the trust lists, keeping the old one, before the first certificate from the new CA is pushed.
 
 **cert-manager signer**
 - Creates one `CertificateRequest` per CSR with `issuerRef`, usages and duration, in a configurable namespace, and waits until it is ready or denied.
@@ -154,7 +160,8 @@ An issuer is suitable when it:
 ## Testing Decisions
 
 - Unit tests for the validation with valid and deliberately broken certificates (missing URI SAN, wrong usages, incomplete chain, empty DN, wrong curve) and for the renewal policy.
-- Core integration tests against the stack's reference server with the local test signer, without Kubernetes: first issuance, renewal, trust list and CRL update, validation failure, concurrent transaction, connection loss between `UpdateCertificate` and `ApplyChanges`.
+- Stack behaviour tests pin the push management behaviour of the OPC UA stack that the workflow relies on (ADR 0001). They run against a minimal test server built on the stack and fail when a stack update changes that behaviour.
+- Core integration tests against the same test server with the local test signer, without Kubernetes: first issuance, renewal, trust list and CRL update, validation failure, concurrent transaction, connection loss between `UpdateCertificate` and `ApplyChanges`.
 - Signer and operator integration tests in a short-lived cluster (kind) with cert-manager, approver-policy and an issuer that fulfils the contract (step-ca or Vault in dev mode): issuance through cert-manager, rejection by policy, status and events.
 - An architecture test ensures that core does not reference Kubernetes packages.
 - Interop tests against at least one real third-party device before production use, because push implementations differ in trust list limits, CSR support and behaviour after `ApplyChanges`.

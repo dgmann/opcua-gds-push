@@ -1,0 +1,126 @@
+using System.Text;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Opc.Ua;
+using Opc.Ua.Server;
+using Opc.Ua.Server.UserDatabase;
+
+namespace OpcUaGdsPush.TestServer;
+
+/// <summary>
+/// Hosts a minimal OPC UA server whose ServerConfiguration object accepts push management
+/// calls from a user that holds the SecurityAdmin role.
+/// </summary>
+public sealed class PushTestServer : IAsyncDisposable
+{
+    /// <summary>User name of the SecurityAdmin user.</summary>
+    public const string AdminUserName = "admin";
+
+    /// <summary>Application URI of the test server.</summary>
+    public const string ApplicationUri = "urn:localhost:opcua-gds-push:test-server";
+
+    /// <summary>Subject of the test server's initial self-signed certificate.</summary>
+    public const string SubjectName = "CN=OpcUaGdsPush Test Server, O=opcua-gds-push, DC=localhost";
+
+    private readonly IHost _host;
+
+    private PushTestServer(IHost host, string endpointUrl)
+    {
+        _host = host;
+        EndpointUrl = endpointUrl;
+    }
+
+    /// <summary>Endpoint URL the server listens on.</summary>
+    public string EndpointUrl { get; }
+
+    /// <summary>
+    /// Starts the server on the given port with its PKI below <paramref name="pkiRoot"/>.
+    /// </summary>
+    public static async Task<PushTestServer> StartAsync(
+        string pkiRoot,
+        int port,
+        string adminPassword,
+        ILoggerProvider? loggerProvider = null,
+        CancellationToken cancellationToken = default)
+    {
+        var endpointUrl = $"opc.tcp://localhost:{port}/PushTestServer";
+
+        var users = new LinqUserDatabase();
+        // Roles stored in the user database are not granted by the DI authenticators;
+        // the SecurityAdmin role is granted by the identity mapping rule below.
+        users.CreateUser(AdminUserName, Encoding.UTF8.GetBytes(adminPassword), [Role.AuthenticatedUser]);
+
+        var builder = Host.CreateApplicationBuilder();
+        builder.Logging.ClearProviders();
+        if (loggerProvider is not null)
+        {
+            builder.Logging.AddProvider(loggerProvider);
+        }
+
+        // AddSecureServer only registers a user database when none exists yet.
+        builder.Services.AddSingleton<IUserDatabase>(users);
+
+        // AddSecureServer: SignAndEncrypt endpoints, UserName and X.509 user tokens,
+        // user management and roles. Without IUserManagement the stack silently drops
+        // the UserName authenticator.
+        builder.Services
+            .AddOpcUa()
+            .AddSecureServer(o =>
+            {
+                o.ApplicationName = "OpcUaGdsPush Test Server";
+                o.ApplicationUri = ApplicationUri;
+                o.ProductUri = "urn:opcua-gds-push:test-server";
+                o.SubjectName = SubjectName;
+                o.PkiRoot = pkiRoot;
+                // Test only: the server trusts the push client without provisioning its certificate.
+                o.AutoAcceptUntrustedCertificates = true;
+                o.EndpointUrls.Add(endpointUrl);
+            })
+            .ConfigureRoles(o => o.Roles.Add(new RoleDefinitionOptions
+            {
+                Name = BrowseNames.WellKnownRole_SecurityAdmin,
+                Identities =
+                {
+                    new RoleIdentityMappingOptions
+                    {
+                        CriteriaType = IdentityCriteriaType.UserName,
+                        Criteria = AdminUserName,
+                    },
+                },
+            }));
+
+        var host = builder.Build();
+        await host.StartAsync(cancellationToken).ConfigureAwait(false);
+
+        // The hosted server may still be binding its listener when StartAsync returns.
+        await WaitUntilListeningAsync(port, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+        return new PushTestServer(host, endpointUrl);
+    }
+
+    private static async Task WaitUntilListeningAsync(int port, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutSource.CancelAfter(timeout);
+        while (true)
+        {
+            try
+            {
+                using var client = new System.Net.Sockets.TcpClient();
+                await client.ConnectAsync(System.Net.IPAddress.Loopback, port, timeoutSource.Token).ConfigureAwait(false);
+                return;
+            }
+            catch (System.Net.Sockets.SocketException)
+            {
+                await Task.Delay(100, timeoutSource.Token).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        await _host.StopAsync().ConfigureAwait(false);
+        _host.Dispose();
+    }
+}

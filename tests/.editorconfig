@@ -1,0 +1,5 @@
+[*.cs]
+# Test code runs without a synchronization context; xUnit discourages ConfigureAwait(false) in tests.
+dotnet_diagnostic.CA2007.severity = none
+# Test projects expose public fixtures and test classes.
+dotnet_diagnostic.CA1515.severity = none
