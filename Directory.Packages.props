@@ -24,6 +24,8 @@
 
   <ItemGroup Label="Kubernetes">
     <PackageVersion Include="KubernetesClient" Version="21.0.41" />
+    <PackageVersion Include="KubeOps.Operator" Version="15.0.0" />
+    <PackageVersion Include="KubeOps.Transpiler" Version="15.0.0" />
   </ItemGroup>
 
   <ItemGroup Label="Testing">
