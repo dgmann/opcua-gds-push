@@ -1,0 +1,64 @@
+# Test issuers for the kind tests: one RSA and one ECDSA P-256 CA, because OPC UA needs the CA key
+# family to match the certificate type. The plain CA issuer has no CRL, which is fine for these tests
+# but does not fulfil the issuer contract for production (see docs/spec.md).
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: opcua-rsa-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: OpcUaGdsPush Kind RSA CA
+  secretName: opcua-rsa-ca
+  duration: 87600h
+  privateKey:
+    algorithm: RSA
+    size: 2048
+  issuerRef:
+    name: selfsigned
+    kind: ClusterIssuer
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: opcua-rsa-ca
+spec:
+  ca:
+    secretName: opcua-rsa-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: opcua-ecc-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: OpcUaGdsPush Kind ECC CA
+  secretName: opcua-ecc-ca
+  duration: 87600h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: selfsigned
+    kind: ClusterIssuer
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: opcua-ecc-ca
+spec:
+  ca:
+    secretName: opcua-ecc-ca
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: opcua-gds-push-tests

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>Runs the cert-manager signer against a real cert-manager in a kind cluster. Skipped unless OPCUA_GDS_PUSH_KIND=1; see .github/workflows/kind.yaml.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OpcUaGdsPush.CertManager\OpcUaGdsPush.CertManager.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="issuers.yaml" CopyToOutputDirectory="Never" />
+  </ItemGroup>
+
+</Project>

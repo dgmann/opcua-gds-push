@@ -119,7 +119,13 @@ public sealed class LocalTestSigner : ICertificateSigner, IDisposable
         var serial = RandomNumberGenerator.GetBytes(16);
         serial[0] &= 0x7F;
         var now = _options.TimeProvider.GetUtcNow();
-        var issued = csr.Create(Certificate, now.AddMinutes(-5), now.AddMinutes(-5) + request.Profile.Lifetime, serial);
+        // A generator for the CA key lets an RSA CA sign ECC requests and vice versa.
+        var generator = _key is RSA rsa
+            ? X509SignatureGenerator.CreateForRSA(rsa, RSASignaturePadding.Pkcs1)
+            : X509SignatureGenerator.CreateForECDsa((ECDsa)_key);
+        using var unsigned = csr.Create(
+            Certificate.SubjectName, generator, now.AddMinutes(-5), now.AddMinutes(-5) + request.Profile.Lifetime, serial);
+        var issued = X509CertificateLoader.LoadCertificate(unsigned.RawData);
         IssuedCount++;
 
         return ValueTask.FromResult(new SigningResult(issued, [X509CertificateLoader.LoadCertificate(Certificate.RawData)]));
