@@ -1,0 +1,29 @@
+<Project>
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <!--
+    Core and the testing package must stay usable outside Kubernetes. Projects that set
+    ForbidKubernetesDependencies fail the build when they resolve a Kubernetes, KubeOps,
+    signer or operator assembly, including transitive references.
+  -->
+  <Target Name="EnsureNoKubernetesDependencies"
+          AfterTargets="ResolveAssemblyReferences"
+          Condition="'$(ForbidKubernetesDependencies)' == 'true'">
+    <ItemGroup>
+      <_ForbiddenReference Include="@(ReferencePath)"
+                           Condition="$([System.String]::Copy('%(Filename)').StartsWith('KubernetesClient'))
+                                   Or $([System.String]::Copy('%(Filename)').StartsWith('KubeOps'))
+                                   Or '%(Filename)' == 'OpcUaGdsPush.CertManager'
+                                   Or '%(Filename)' == 'OpcUaGdsPush.Operator'" />
+    </ItemGroup>
+    <Error Condition="'@(_ForbiddenReference)' != ''"
+           Code="GDSPUSH001"
+           Text="$(MSBuildProjectName) must not depend on Kubernetes or operator assemblies, found: @(_ForbiddenReference->'%(Filename)', ', ')" />
+  </Target>
+</Project>

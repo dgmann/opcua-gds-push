@@ -2,8 +2,28 @@
 
 Certificate management for OPC UA servers in the GDS push model (OPC 10000-12), built on the OPC Foundation UA-.NETStandard stack 2.0.
 
-- **Core library**: a .NET library without Kubernetes dependencies that pushes certificates and trust lists to OPC UA servers through a pluggable signer. It can be embedded in your own applications and operators.
-- **cert-manager signer**: signs the servers' CSRs through cert-manager `CertificateRequest` resources.
-- **Operator**: a Kubernetes operator that manages OPC UA servers declaratively on top of the core library and the cert-manager signer.
+| Artefact | Kind | Purpose |
+|---|---|---|
+| `OpcUaGdsPush.Core` | NuGet package | Pushes certificates and trust lists to OPC UA servers through a pluggable signer. No Kubernetes dependency; embed it in your own applications and operators. |
+| `OpcUaGdsPush.Testing` | NuGet package | Local test signer with an in-memory CA for development and tests. |
+| `OpcUaGdsPush.CertManager` | NuGet package | Signer that issues certificates through cert-manager `CertificateRequest` resources. |
+| `OpcUaGdsPush.Operator` | Container image, Helm chart | Kubernetes operator that manages OPC UA servers declaratively on top of the core library and the cert-manager signer. |
 
-Status: specification only, no implementation yet. See [docs/spec.md](docs/spec.md).
+Status: project scaffolding, no functionality yet. See [docs/spec.md](docs/spec.md) for the specification.
+
+## Development
+
+The repository contains a dev container with the .NET 10 SDK, Docker, kubectl, Helm and kind. Without the dev container you need the .NET SDK version from `global.json`.
+
+```sh
+dotnet build OpcUaGdsPush.slnx
+dotnet test OpcUaGdsPush.slnx
+```
+
+- Package versions are managed centrally in `Directory.Packages.props`; lock files are committed and CI restores in locked mode.
+- Versions come from git tags via MinVer, with one tag prefix per artefact: `core-v`, `certmanager-v`, `operator-v`.
+- `OpcUaGdsPush.Core` and `OpcUaGdsPush.Testing` must not depend on Kubernetes. The build fails with `GDSPUSH001` if they do.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Local test signer with an in-memory CA for developing and testing applications built on OpcUaGdsPush.Core. Not for production use.</Description>
+    <MinVerTagPrefix>core-v</MinVerTagPrefix>
+    <ForbidKubernetesDependencies>true</ForbidKubernetesDependencies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpcUaGdsPush.Core\OpcUaGdsPush.Core.csproj" />
+  </ItemGroup>
+
+</Project>

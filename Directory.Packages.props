@@ -1,0 +1,28 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <GlobalPackageReference Include="MinVer" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="OPC UA stack (updated only through reviewed pull requests)">
+    <PackageVersion Include="OPCFoundation.NetStandard.Opc.Ua.Client" Version="2.0.3" />
+    <PackageVersion Include="OPCFoundation.NetStandard.Opc.Ua.Gds.Client" Version="2.0.3" />
+    <PackageVersion Include="OPCFoundation.NetStandard.Opc.Ua.Server" Version="2.0.3" />
+    <PackageVersion Include="OPCFoundation.NetStandard.Opc.Ua.Configuration" Version="2.0.3" />
+  </ItemGroup>
+
+  <ItemGroup Label="Microsoft.Extensions (the OPC UA stack 2.0.3 requires 11.x)">
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="Kubernetes">
+    <PackageVersion Include="KubernetesClient" Version="21.0.41" />
+  </ItemGroup>
+</Project>

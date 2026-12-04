@@ -1,0 +1,20 @@
+{
+  "name": "opcua-gds-push",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:2-10.0",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {},
+    "ghcr.io/devcontainers/features/kubectl-helm-minikube:1": {
+      "minikube": "none"
+    },
+    "ghcr.io/devcontainers-extra/features/kind:1": {}
+  },
+  "postCreateCommand": "dotnet restore OpcUaGdsPush.slnx",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-dotnettools.csdevkit",
+        "editorconfig.editorconfig"
+      ]
+    }
+  }
+}
