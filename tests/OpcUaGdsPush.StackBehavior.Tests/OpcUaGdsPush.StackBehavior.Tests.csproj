@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>Pins the behaviour of the OPC UA stack's push management that OpcUaGdsPush relies on. A failure after a stack update means an assumption in docs/adr no longer holds.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Gds.Client" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Configuration" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpcUaGdsPush.TestServer\OpcUaGdsPush.TestServer.csproj" />
+  </ItemGroup>
+
+</Project>

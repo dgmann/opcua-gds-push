@@ -25,4 +25,8 @@
   <ItemGroup Label="Kubernetes">
     <PackageVersion Include="KubernetesClient" Version="21.0.41" />
   </ItemGroup>
+
+  <ItemGroup Label="Testing">
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
 </Project>
