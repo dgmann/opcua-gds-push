@@ -2,6 +2,16 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
   "minimumReleaseAge": "3 days",
+  "customManagers": [
+    {
+      "description": "cert-manager version used by the kind tests.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/kind\\.yaml$/"],
+      "matchStrings": ["CERT_MANAGER_VERSION: (?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "cert-manager/cert-manager",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
   "packageRules": [
     {
       "description": "The OPC UA stack is updated together and only through reviewed pull requests.",

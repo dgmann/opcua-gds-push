@@ -1,0 +1,65 @@
+name: kind
+
+# Runs the cert-manager signer against a real cert-manager in a kind cluster.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kind-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CERT_MANAGER_VERSION: v1.21.3
+
+jobs:
+  cert-manager:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # MinVer derives versions from tags
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: opcua-gds-push
+
+      - name: Install cert-manager
+        run: |
+          kubectl apply -f "https://github.com/cert-manager/cert-manager/releases/download/${CERT_MANAGER_VERSION}/cert-manager.yaml"
+          kubectl -n cert-manager wait deployment --all --for=condition=Available --timeout=300s
+
+      - name: Create test issuers
+        run: |
+          # The webhook may need a moment after becoming available.
+          for attempt in 1 2 3 4 5 6; do
+            kubectl apply -f tests/OpcUaGdsPush.CertManager.KindTests/issuers.yaml && break
+            sleep 10
+          done
+          kubectl -n cert-manager wait certificate --all --for=condition=Ready --timeout=120s
+          kubectl wait clusterissuer --all --for=condition=Ready --timeout=120s
+
+      - name: Test
+        env:
+          OPCUA_GDS_PUSH_KIND: "1"
+        run: dotnet test --project tests/OpcUaGdsPush.CertManager.KindTests/OpcUaGdsPush.CertManager.KindTests.csproj
+
+      - name: Show CertificateRequests on failure
+        if: failure()
+        run: kubectl get certificaterequests -A -o yaml

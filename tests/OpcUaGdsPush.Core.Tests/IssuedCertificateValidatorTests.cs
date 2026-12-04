@@ -28,6 +28,17 @@ public sealed class IssuedCertificateValidatorTests : IDisposable
     }
 
     [Fact]
+    public async Task EccCertificateFromAnRsaCaFailsOnlyOnTheSignatureAlgorithm()
+    {
+        var csr = TestCertificates.CreateCsr(CertificateType.NistP256);
+        var profile = TestCertificates.Profile(CertificateType.NistP256);
+
+        using var result = await _ca.SignAsync(new SigningRequest(csr, profile), TestContext.Current.CancellationToken);
+
+        AssertOnlyRule(CertificateValidationRule.SignatureAlgorithm, Validate(result.Certificate, csr, profile));
+    }
+
+    [Fact]
     public void MissingClientAuthIsRejected()
     {
         var csr = TestCertificates.CreateCsr(CertificateType.RsaSha256);

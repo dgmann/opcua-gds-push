@@ -123,7 +123,9 @@ The server validates `UpdateCertificate` against its committed trust list and ig
 
 **cert-manager signer**
 - Creates one `CertificateRequest` per CSR with `issuerRef`, usages and duration, in a configurable namespace, and waits until it is ready or denied.
-- Leaves cleanup to the consumer through an option: delete after success or keep the last n requests for traceability.
+- Leaves cleanup to the consumer through an option: delete after completion or keep the last n requests per ApplicationUri for traceability. A request that is cancelled while pending is deleted.
+- Requests carry the usages from the issuer contract (`content commitment` for nonRepudiation), the duration of the profile, the label `app.kubernetes.io/managed-by: opcua-gds-push`, a label with a hash of the ApplicationUri and the ApplicationUri as annotation, so that approver-policy and auditing can match them. An optional owner reference lets Kubernetes garbage-collect them with the owning resource.
+- `Denied`, `InvalidRequest` and `Ready=False` with reason `Failed` end the signing with a typed rejection. The issuer chain is taken from `status.certificate` (certificates after the first) and `status.ca`, without duplicates.
 
 **Issuer contract**
 An issuer is suitable when it:
@@ -132,7 +134,7 @@ An issuer is suitable when it:
 - sets the extended key usages `serverAuth` and `clientAuth`;
 - is a private CA, not a public ACME CA;
 - has CA certificates with a CRL Distribution Point that serves a reachable, regularly renewed CRL;
-- supports the key types in use (RSA 2048–4096, ECDSA P-256/P-384). Brainpool curves are not supported because cert-manager (Go crypto) cannot handle them.
+- supports the key types in use (RSA 2048–4096, ECDSA P-256/P-384); ECC certificates must be signed with an ECDSA CA key and RSA certificates with an RSA CA key, as the OPC UA security profiles require, so each key family needs its own issuer. Brainpool curves are not supported because cert-manager (Go crypto) cannot handle them.
 - The plain cert-manager `CA` issuer does not fulfil the contract (no CRL). It is good enough for development and tests without CRL checks, not for production.
 
 **Validation before the push**

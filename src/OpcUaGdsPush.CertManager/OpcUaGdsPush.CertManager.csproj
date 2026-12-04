@@ -15,4 +15,8 @@
     <PackageReference Include="KubernetesClient" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpcUaGdsPush.CertManager.Tests" />
+  </ItemGroup>
+
 </Project>
