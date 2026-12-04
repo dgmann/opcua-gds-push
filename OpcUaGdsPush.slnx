@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OpcUaGdsPush.CertManager/OpcUaGdsPush.CertManager.csproj" />
+    <Project Path="src/OpcUaGdsPush.Core/OpcUaGdsPush.Core.csproj" />
+    <Project Path="src/OpcUaGdsPush.Operator/OpcUaGdsPush.Operator.csproj" />
+    <Project Path="src/OpcUaGdsPush.Testing/OpcUaGdsPush.Testing.csproj" />
+  </Folder>
+</Solution>

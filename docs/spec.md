@@ -85,11 +85,12 @@ Signing is an abstraction of the core. The cert-manager signer is a separate pac
 - The core library uses the stack's push client (ServerPushConfigurationClient) and the new certificate abstractions (reference-counted `Certificate`, `CertificateIdentifier` as metadata only, dependency injection through `AddOpcUa`).
 
 **Project structure**
-- One repository, three published artefacts with independent version numbers:
-  - **Core** (NuGet package): push workflow, signer abstraction, local test signer, validation, CRL retrieval, trust list composition, renewal policy. Depends only on the OPC UA stack and the standard .NET abstractions for logging, DI, options and diagnostics. No Kubernetes, no Prometheus, no hosting framework.
-  - **cert-manager signer** (NuGet package): implements the signer abstraction with cert-manager `CertificateRequest` resources. Depends on core and the official Kubernetes client, not on the operator.
+- One repository, published artefacts with independent version numbers. Packages and namespaces use the prefix `OpcUaGdsPush` (the `Opc.Ua` prefix belongs to the OPC Foundation):
+  - **Core** (NuGet package `OpcUaGdsPush.Core`): push workflow, signer abstraction, validation, CRL retrieval, trust list composition, renewal policy. Depends only on the OPC UA stack and the standard .NET abstractions for logging, DI, options and diagnostics. No Kubernetes, no Prometheus, no hosting framework.
+  - **Testing** (NuGet package `OpcUaGdsPush.Testing`): local test signer with an in-memory CA for development and tests. Kept out of core so that production packages contain no test code.
+  - **cert-manager signer** (NuGet package `OpcUaGdsPush.CertManager`): implements the signer abstraction with cert-manager `CertificateRequest` resources. Depends on core and the official Kubernetes client, not on the operator.
   - **Operator** (container image and Helm chart): CRD, reconcile loop, scheduling, status, events, metrics export. Uses core and the cert-manager signer like any other consumer and has no privileged access to their internals.
-- The dependency direction is strictly operator → signer → core. Core must never reference Kubernetes types. A build check enforces this.
+- The dependency direction is strictly operator → signer → core. Core and the testing package must never reference Kubernetes types. A build check fails the build when either of them resolves a Kubernetes or operator assembly, including transitive references.
 - Consumers are .NET applications. Operators in other languages are not addressed by the library; they can run the operator from this project or a later standalone service.
 
 **Core: scope and behaviour**
@@ -102,7 +103,7 @@ Signing is an abstraction of the core. The cert-manager signer is a separate pac
 
 **Signer abstraction**
 - Input: CSR, certificate type, requested subject, SANs (ApplicationUri, DNS names, IPs), usages, duration. Output: certificate and issuer chain.
-- Implementations: the local test signer in core (in-memory CA, for development and tests only, no CRL), the cert-manager signer as a separate package. Further signers (direct Vault, step-ca, EST) are possible as third-party packages without changes to core.
+- Implementations: the local test signer in the testing package (in-memory CA, for development and tests only, optionally with a CRL), the cert-manager signer as a separate package. Further signers (direct Vault, step-ca, EST) are possible as third-party packages without changes to core.
 
 **Renewal workflow**
 1. Open a session to the server with SignAndEncrypt and a SecurityAdmin user.
@@ -147,7 +148,7 @@ An issuer is suitable when it:
 - Server certificates are checked against the configured CA on connect. During bootstrap, a fingerprint stored in the resource is accepted instead.
 
 **Licensing and publication**
-- The repository will be public. The OPC Foundation stack is licensed under GPL 2.0 for non-members of the OPC Foundation and RCL for members. The project's licence must be compatible with that before the first release; this affects library consumers as well, because they link against the stack through the core.
+- The repository will be public. The project is licensed under MIT, like the OPC Foundation UA-.NETStandard stack it builds on.
 - All content in the repository is written in English.
 
 ## Testing Decisions
@@ -170,9 +171,7 @@ An issuer is suitable when it:
 
 ## Further Notes
 
-- Open decision: the project licence, given the GPL 2.0 licence of the stack. Must be settled before the repository becomes public.
 - Open decision: CA backend for production (Vault PKI or step-ca) and how it publishes CRLs.
 - Open decision: target devices for the first interop test and whether they support push with CSR.
-- Open decision: package and namespace names. The `Opc.Ua` prefix belongs to the OPC Foundation and is not used.
 - Open: whether devices accept ECC certificates from an RSA CA or whether each curve type needs its own CA chain. To be verified against the target devices.
 - Stack 2.0.3 binds GDS requests to the initiating client certificate. This only matters for the later pull interface.

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "minimumReleaseAge": "3 days",
+  "packageRules": [
+    {
+      "description": "The OPC UA stack is updated together and only through reviewed pull requests.",
+      "matchPackageNames": ["OPCFoundation.NetStandard.Opc.Ua*"],
+      "groupName": "OPC UA stack",
+      "automerge": false
+    },
+    {
+      "matchPackageNames": ["Microsoft.Extensions.*"],
+      "groupName": "Microsoft.Extensions"
+    },
+    {
+      "description": "Build tooling and GitHub Actions merge automatically when CI is green.",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "automerge": true
+    }
+  ]
+}
