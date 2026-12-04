@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using Opc.Ua;
 using Opc.Ua.Gds.Client;
+using OpcUaGdsPush.Testing;
 using Xunit;
 
 namespace OpcUaGdsPush.StackBehavior.Tests;
@@ -14,12 +14,20 @@ public sealed class PushManagementTests(ITestOutputHelper output)
 {
     private static readonly NodeId RsaSha256 = ObjectTypeIds.RsaSha256ApplicationCertificateType;
 
+    private static readonly CertificateProfile Profile = new()
+    {
+        CertificateType = CertificateType.RsaSha256,
+        ApplicationUri = TestServer.PushTestServer.ApplicationUri,
+        Subject = TestServer.PushTestServer.SubjectName,
+        Lifetime = TimeSpan.FromDays(30),
+    };
+
     [Fact]
     public async Task RenewalSucceedsWhenTrustListIsAppliedBeforeTheCertificate()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var environment = await PushEnvironment.StartAsync(ct);
-        using var ca = new TestCertificateAuthority();
+        using var ca = new LocalTestSigner();
 
         // Transaction 1: trust list with CA and CRL.
         var client = await environment.ConnectAsync(ct);
@@ -31,7 +39,8 @@ public sealed class PushManagementTests(ITestOutputHelper output)
         // Transaction 2: CSR with a new key, signed by the CA, then the certificate.
         var csr = await client.CreateSigningRequestAsync(
             group, RsaSha256, string.Empty, regeneratePrivateKey: true, Nonce(), ct);
-        using var issued = ca.Sign(ToArray(csr), TimeSpan.FromDays(30));
+        using var signed = await ca.SignAsync(new SigningRequest(ToArray(csr), Profile), ct);
+        var issued = signed.Certificate;
         var applyRequired = await client.UpdateCertificateAsync(
             group, RsaSha256, ByteString.From(issued.RawData), string.Empty, default,
             new[] { ByteString.From(ca.Certificate.RawData) }, ct);
@@ -49,14 +58,15 @@ public sealed class PushManagementTests(ITestOutputHelper output)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var environment = await PushEnvironment.StartAsync(ct);
-        using var ca = new TestCertificateAuthority();
+        using var ca = new LocalTestSigner();
         await using var client = await environment.ConnectAsync(ct);
         var group = client.DefaultApplicationGroup;
 
         await client.UpdateTrustListAsync(group, await WithCaAsync(client, group, ca, ct), 0, ct);
         var csr = await client.CreateSigningRequestAsync(
             group, RsaSha256, string.Empty, regeneratePrivateKey: true, Nonce(), ct);
-        using var issued = ca.Sign(ToArray(csr), TimeSpan.FromDays(30));
+        using var signed = await ca.SignAsync(new SigningRequest(ToArray(csr), Profile), ct);
+        var issued = signed.Certificate;
 
         var exception = await Assert.ThrowsAnyAsync<ServiceResultException>(async () =>
             await client.UpdateCertificateAsync(
@@ -71,7 +81,7 @@ public sealed class PushManagementTests(ITestOutputHelper output)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var environment = await PushEnvironment.StartAsync(ct);
-        using var ca = new TestCertificateAuthority();
+        using var ca = new LocalTestSigner();
         await using var first = await environment.ConnectAsync(ct);
         await using var second = await environment.ConnectAsync(ct);
         var group = first.DefaultApplicationGroup;
@@ -90,7 +100,7 @@ public sealed class PushManagementTests(ITestOutputHelper output)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var environment = await PushEnvironment.StartAsync(ct);
-        using var ca = new TestCertificateAuthority();
+        using var ca = new LocalTestSigner();
         await using var client = await environment.ConnectAsync(ct);
         var group = client.DefaultApplicationGroup;
 
@@ -104,14 +114,14 @@ public sealed class PushManagementTests(ITestOutputHelper output)
     }
 
     private static async Task<TrustListDataType> WithCaAsync(
-        ServerPushConfigurationClient client, NodeId group, TestCertificateAuthority ca, CancellationToken ct)
+        ServerPushConfigurationClient client, NodeId group, LocalTestSigner ca, CancellationToken ct)
     {
         var current = await client.ReadTrustListAsync(group, TrustListMasks.All, 0, ct);
         return new TrustListDataType
         {
             SpecifiedLists = (uint)TrustListMasks.All,
             TrustedCertificates = Items(current.TrustedCertificates).Append(ByteString.From(ca.Certificate.RawData)).ToArray(),
-            TrustedCrls = Items(current.TrustedCrls).Append(ByteString.From(ca.Crl)).ToArray(),
+            TrustedCrls = Items(current.TrustedCrls).Append(ByteString.From(ca.CreateCrl().RawData.Span)).ToArray(),
             IssuerCertificates = current.IssuerCertificates,
             IssuerCrls = current.IssuerCrls,
         };

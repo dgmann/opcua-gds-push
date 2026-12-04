@@ -163,7 +163,7 @@ An issuer is suitable when it:
 - Stack behaviour tests pin the push management behaviour of the OPC UA stack that the workflow relies on (ADR 0001). They run against a minimal test server built on the stack and fail when a stack update changes that behaviour.
 - Core integration tests against the same test server with the local test signer, without Kubernetes: first issuance, renewal, trust list and CRL update, validation failure, concurrent transaction, connection loss between `UpdateCertificate` and `ApplyChanges`.
 - Signer and operator integration tests in a short-lived cluster (kind) with cert-manager, approver-policy and an issuer that fulfils the contract (step-ca or Vault in dev mode): issuance through cert-manager, rejection by policy, status and events.
-- An architecture test ensures that core does not reference Kubernetes packages.
+- The build check `GDSPUSH001` ensures that core and the testing package do not reference Kubernetes, signer or operator assemblies, including transitive references.
 - Interop tests against at least one real third-party device before production use, because push implementations differ in trust list limits, CSR support and behaviour after `ApplyChanges`.
 
 ## Out of Scope

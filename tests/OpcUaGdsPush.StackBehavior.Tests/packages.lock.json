@@ -750,6 +750,22 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "opcuagdspush.core": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[11.0.0, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.0, )",
+          "Microsoft.Extensions.Options": "[11.0.0, )",
+          "OPCFoundation.NetStandard.Opc.Ua.Client": "[2.0.3, )",
+          "OPCFoundation.NetStandard.Opc.Ua.Gds.Client": "[2.0.3, )"
+        }
+      },
+      "opcuagdspush.testing": {
+        "type": "Project",
+        "dependencies": {
+          "OpcUaGdsPush.Core": "[1.0.0, )"
+        }
+      },
       "opcuagdspush.testserver": {
         "type": "Project",
         "dependencies": {
