@@ -572,6 +572,7 @@
           "Microsoft.Extensions.Logging.Abstractions": "[11.0.0, )",
           "Microsoft.Extensions.Options": "[11.0.0, )",
           "OPCFoundation.NetStandard.Opc.Ua.Client": "[2.0.3, )",
+          "OPCFoundation.NetStandard.Opc.Ua.Configuration": "[2.0.3, )",
           "OPCFoundation.NetStandard.Opc.Ua.Gds.Client": "[2.0.3, )"
         }
       },

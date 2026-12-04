@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>Runs the core push workflow against the in-process test server with the local test signer.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpcUaGdsPush.TestServer\OpcUaGdsPush.TestServer.csproj" />
+    <ProjectReference Include="..\..\src\OpcUaGdsPush.Core\OpcUaGdsPush.Core.csproj" />
+    <ProjectReference Include="..\..\src\OpcUaGdsPush.Testing\OpcUaGdsPush.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

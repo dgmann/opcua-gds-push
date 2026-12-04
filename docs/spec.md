@@ -76,7 +76,7 @@ Signing is an abstraction of the core. The cert-manager signer is a separate pac
 
 ### Onboarding
 
-31. As an operator of a cluster, I want a documented bootstrap procedure for new devices (trust the operator certificate on the device, create a SecurityAdmin user, confirm the server certificate on first contact by fingerprint), so that the first contact is traceable and secure.
+31. As an operator of a cluster, I want a documented bootstrap procedure for new devices (trust the operator certificate or its CA on the device together with the CA's CRL, create a SecurityAdmin user, confirm the server certificate on first contact by fingerprint), so that the first contact is traceable and secure.
 
 ## Implementation Decisions
 

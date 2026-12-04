@@ -53,6 +53,31 @@ public sealed class TrustListContent
             && SameSet(IssuerCrls, other.IssuerCrls);
     }
 
+    /// <summary>
+    /// The earliest next update of all CRLs in the trust list; null when there is no CRL with a next update.
+    /// CRLs that cannot be parsed are ignored.
+    /// </summary>
+    public DateTimeOffset? EarliestCrlNextUpdate()
+    {
+        DateTimeOffset? earliest = null;
+        foreach (var entry in TrustedCrls.Concat(IssuerCrls))
+        {
+            try
+            {
+                if (CertificateRevocationList.Parse(entry).NextUpdate is { } next && (earliest is null || next < earliest))
+                {
+                    earliest = next;
+                }
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                // Not a CRL the core can read; the server decides how to treat it.
+            }
+        }
+
+        return earliest;
+    }
+
     private static long Size(IReadOnlyList<ReadOnlyMemory<byte>> entries) =>
         sizeof(int) + entries.Sum(e => (long)e.Length + sizeof(int));
 
