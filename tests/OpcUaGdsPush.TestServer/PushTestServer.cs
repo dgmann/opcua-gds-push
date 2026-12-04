@@ -25,14 +25,18 @@ public sealed class PushTestServer : IAsyncDisposable
 
     private readonly IHost _host;
 
-    private PushTestServer(IHost host, string endpointUrl)
+    private PushTestServer(IHost host, string endpointUrl, string pkiRoot)
     {
         _host = host;
         EndpointUrl = endpointUrl;
+        PkiRoot = pkiRoot;
     }
 
     /// <summary>Endpoint URL the server listens on.</summary>
     public string EndpointUrl { get; }
+
+    /// <summary>Root directory of the server's PKI.</summary>
+    public string PkiRoot { get; }
 
     /// <summary>
     /// Starts the server on the given port with its PKI below <paramref name="pkiRoot"/>.
@@ -42,8 +46,14 @@ public sealed class PushTestServer : IAsyncDisposable
         int port,
         string adminPassword,
         ILoggerProvider? loggerProvider = null,
+        IEnumerable<byte[]>? trustedCertificates = null,
+        IEnumerable<byte[]>? trustedCrls = null,
         CancellationToken cancellationToken = default)
     {
+        // Bootstrap: what the device trusts before the first push, for example the operator's CA and its CRL.
+        await WriteAllAsync(Path.Combine(pkiRoot, "trusted", "certs"), ".der", trustedCertificates, cancellationToken).ConfigureAwait(false);
+        await WriteAllAsync(Path.Combine(pkiRoot, "trusted", "crl"), ".crl", trustedCrls, cancellationToken).ConfigureAwait(false);
+
         var endpointUrl = $"opc.tcp://localhost:{port}/PushTestServer";
 
         var users = new LinqUserDatabase();
@@ -95,7 +105,18 @@ public sealed class PushTestServer : IAsyncDisposable
 
         // The hosted server may still be binding its listener when StartAsync returns.
         await WaitUntilListeningAsync(port, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
-        return new PushTestServer(host, endpointUrl);
+        return new PushTestServer(host, endpointUrl, pkiRoot);
+    }
+
+    private static async Task WriteAllAsync(
+        string directory, string extension, IEnumerable<byte[]>? items, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(directory);
+        foreach (var item in items ?? [])
+        {
+            var fileName = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(item)) + extension;
+            await File.WriteAllBytesAsync(Path.Combine(directory, fileName), item, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private static async Task WaitUntilListeningAsync(int port, TimeSpan timeout, CancellationToken cancellationToken)

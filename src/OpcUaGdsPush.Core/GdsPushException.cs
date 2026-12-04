@@ -11,6 +11,9 @@ public enum GdsPushErrorKind
     /// <summary>The user lacks the SecurityAdmin role or the channel is not encrypted.</summary>
     AccessDenied,
 
+    /// <summary>The server certificate is neither issued by a trusted CA nor pinned.</summary>
+    ServerUntrusted,
+
     /// <summary>Another session owns an open push transaction on the server. Retry later.</summary>
     TransactionPending,
 
@@ -68,4 +71,7 @@ public sealed class GdsPushException : Exception
 
     /// <summary>Classification of the failure.</summary>
     public GdsPushErrorKind Kind { get; }
+
+    /// <summary>The violated rules when <see cref="Kind"/> is <see cref="GdsPushErrorKind.ValidationFailed"/>; otherwise empty.</summary>
+    public IReadOnlyList<CertificateValidationFailure> ValidationFailures { get; init; } = [];
 }

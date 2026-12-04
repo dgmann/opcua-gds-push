@@ -68,6 +68,36 @@
           "System.Threading.RateLimiting": "11.0.0"
         }
       },
+      "OPCFoundation.NetStandard.Opc.Ua.Configuration": {
+        "type": "Direct",
+        "requested": "[2.0.3, )",
+        "resolved": "2.0.3",
+        "contentHash": "z9HdlhEN4JVN7mSvUXRDCZz215Ezdd5htgNAQ7aGDLW8p4K2J3p/0hbOul/2yjUEWENb+TGEXPsuopgdYTuYxw==",
+        "dependencies": {
+          "BitFaster.Caching": "2.6.1",
+          "Microsoft.Bcl.TimeProvider": "11.0.0",
+          "Microsoft.Extensions.Compliance.Abstractions": "11.0.0",
+          "Microsoft.Extensions.Configuration": "11.0.0",
+          "Microsoft.Extensions.Configuration.Abstractions": "11.0.0",
+          "Microsoft.Extensions.DependencyInjection": "11.0.0",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
+          "Microsoft.Extensions.Diagnostics": "11.0.0",
+          "Microsoft.Extensions.Hosting.Abstractions": "11.0.0",
+          "Microsoft.Extensions.Http": "11.0.0",
+          "Microsoft.Extensions.Logging": "11.0.0",
+          "Microsoft.Extensions.Logging.Abstractions": "11.0.0",
+          "Microsoft.Extensions.Options": "11.0.0",
+          "Microsoft.Extensions.Options.ConfigurationExtensions": "11.0.0",
+          "Microsoft.Extensions.Telemetry": "11.0.0",
+          "Microsoft.Extensions.Telemetry.Abstractions": "11.0.0",
+          "OPCFoundation.NetStandard.Opc.Ua.Core": "2.0.3",
+          "System.Diagnostics.DiagnosticSource": "11.0.0",
+          "System.Formats.Asn1": "11.0.0",
+          "System.Text.Json": "11.0.0",
+          "System.Threading.Channels": "11.0.0",
+          "System.Threading.RateLimiting": "11.0.0"
+        }
+      },
       "OPCFoundation.NetStandard.Opc.Ua.Gds.Client": {
         "type": "Direct",
         "requested": "[2.0.3, )",
@@ -530,36 +560,6 @@
         "type": "Transitive",
         "resolved": "11.0.0",
         "contentHash": "/XV8cRRUkl+uyvVdPBCo+p/QUSMFI7JdPHgpeWvnVmh/Ao/TRn7gSjo1XS0qJGGhd7Pkjn/9ePSNXtKQN0kutA=="
-      },
-      "OPCFoundation.NetStandard.Opc.Ua.Configuration": {
-        "type": "CentralTransitive",
-        "requested": "[2.0.3, )",
-        "resolved": "2.0.3",
-        "contentHash": "z9HdlhEN4JVN7mSvUXRDCZz215Ezdd5htgNAQ7aGDLW8p4K2J3p/0hbOul/2yjUEWENb+TGEXPsuopgdYTuYxw==",
-        "dependencies": {
-          "BitFaster.Caching": "2.6.1",
-          "Microsoft.Bcl.TimeProvider": "11.0.0",
-          "Microsoft.Extensions.Compliance.Abstractions": "11.0.0",
-          "Microsoft.Extensions.Configuration": "11.0.0",
-          "Microsoft.Extensions.Configuration.Abstractions": "11.0.0",
-          "Microsoft.Extensions.DependencyInjection": "11.0.0",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
-          "Microsoft.Extensions.Diagnostics": "11.0.0",
-          "Microsoft.Extensions.Hosting.Abstractions": "11.0.0",
-          "Microsoft.Extensions.Http": "11.0.0",
-          "Microsoft.Extensions.Logging": "11.0.0",
-          "Microsoft.Extensions.Logging.Abstractions": "11.0.0",
-          "Microsoft.Extensions.Options": "11.0.0",
-          "Microsoft.Extensions.Options.ConfigurationExtensions": "11.0.0",
-          "Microsoft.Extensions.Telemetry": "11.0.0",
-          "Microsoft.Extensions.Telemetry.Abstractions": "11.0.0",
-          "OPCFoundation.NetStandard.Opc.Ua.Core": "2.0.3",
-          "System.Diagnostics.DiagnosticSource": "11.0.0",
-          "System.Formats.Asn1": "11.0.0",
-          "System.Text.Json": "11.0.0",
-          "System.Threading.Channels": "11.0.0",
-          "System.Threading.RateLimiting": "11.0.0"
-        }
       }
     }
   }
