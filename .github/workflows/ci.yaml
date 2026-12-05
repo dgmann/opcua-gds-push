@@ -38,3 +38,25 @@ jobs:
 
       - name: Pack
         run: dotnet pack OpcUaGdsPush.slnx --no-build --configuration Release --output artifacts/packages
+
+      - name: Build operator image
+        run: >-
+          dotnet publish src/OpcUaGdsPush.Operator --configuration Release
+          -t:PublishContainer
+          -p:ContainerArchiveOutputPath=${{ github.workspace }}/artifacts/operator-image.tar.gz
+
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: azure/setup-helm@v5
+
+      - name: Lint chart
+        run: helm lint deploy/helm/opcua-gds-push --strict --set clientCertificate.issuerRef.name=ci
+
+      - name: Render chart
+        run: >-
+          helm template ci deploy/helm/opcua-gds-push
+          --set clientCertificate.issuerRef.name=ci
+          --set metrics.serviceMonitor.enabled=true

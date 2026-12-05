@@ -1,0 +1,41 @@
+{{- if .Values.clientCertificate.create }}
+{{- if not .Values.clientCertificate.issuerRef.name }}
+{{- fail "clientCertificate.issuerRef.name is required: the issuer of the operator's OPC UA client certificate" }}
+{{- end }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "opcua-gds-push.fullname" . }}-client
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opcua-gds-push.labels" . | nindent 4 }}
+spec:
+  secretName: {{ .Values.clientCertificate.secretName }}
+  commonName: {{ .Values.clientCertificate.commonName | quote }}
+  {{- with .Values.clientCertificate.organization }}
+  subject:
+    organizations:
+      - {{ . | quote }}
+  {{- end }}
+  # OPC UA identifies applications by the URI in the subject alternative name.
+  uris:
+    - {{ .Values.clientCertificate.applicationUri | quote }}
+  duration: {{ .Values.clientCertificate.duration }}
+  renewBefore: {{ .Values.clientCertificate.renewBefore }}
+  privateKey:
+    algorithm: {{ .Values.clientCertificate.privateKey.algorithm }}
+    size: {{ .Values.clientCertificate.privateKey.size }}
+    rotationPolicy: Always
+  # Key usages and extended key usages required for OPC UA application instance certificates.
+  usages:
+    - digital signature
+    - content commitment
+    - key encipherment
+    - data encipherment
+    - client auth
+    - server auth
+  issuerRef:
+    name: {{ .Values.clientCertificate.issuerRef.name }}
+    kind: {{ .Values.clientCertificate.issuerRef.kind }}
+    group: {{ .Values.clientCertificate.issuerRef.group }}
+{{- end }}

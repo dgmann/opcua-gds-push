@@ -1,0 +1,15 @@
+apiVersion: v2
+name: opcua-gds-push
+description: Kubernetes operator that manages OPC UA server certificates and trust lists with cert-manager (OPC 10000-12 push model).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/dgmann/opcua-gds-push
+sources:
+  - https://github.com/dgmann/opcua-gds-push
+keywords:
+  - opcua
+  - cert-manager
+  - pki
+annotations:
+  artifacthub.io/license: MIT

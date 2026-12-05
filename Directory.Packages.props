@@ -28,6 +28,13 @@
     <PackageVersion Include="KubeOps.Transpiler" Version="15.0.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Observability">
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
+    <!-- Only beta releases exist; it is the standard way to serve /metrics from ASP.NET Core. -->
+    <PackageVersion Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.21.0-beta.1" />
+  </ItemGroup>
+
   <ItemGroup Label="Testing">
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>
