@@ -40,6 +40,8 @@ tests/e2e/setup.sh opcua-gds-push
 OPCUA_GDS_PUSH_E2E=1 dotnet test --project tests/OpcUaGdsPush.Operator.E2ETests
 ```
 
+`build-images.sh` needs docker or podman for the node-opcua test server. The end-to-end tests run the life cycle against the .NET test server and node-opcua, and ECC certificates against node-opcua; see [device compatibility](docs/compatibility.md).
+
 With rootless podman, set `KIND_EXPERIMENTAL_PROVIDER=podman`.
 
 ## Pull requests

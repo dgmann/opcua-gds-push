@@ -15,11 +15,21 @@
   "kubernetes": {
     "managerFilePatterns": ["/^tests/e2e/.+\\.yaml$/"]
   },
+  "dockerfile": {
+    "managerFilePatterns": ["/(^|/)Containerfile$/"]
+  },
   "packageRules": [
     {
       "description": "The OPC UA stack is updated together and only through reviewed pull requests.",
       "matchPackageNames": ["OPCFoundation.NetStandard.Opc.Ua*"],
       "groupName": "OPC UA stack",
+      "automerge": false
+    },
+    {
+      "description": "node-opcua is the independent push implementation of the end-to-end tests; its updates are reviewed like the OPC UA stack.",
+      "matchFileNames": ["tests/interop/node-opcua/**"],
+      "matchPackageNames": ["node-opcua", "node-opcua-*"],
+      "groupName": "node-opcua",
       "automerge": false
     },
     {

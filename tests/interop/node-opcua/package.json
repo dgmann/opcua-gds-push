@@ -1,0 +1,17 @@
+{
+  "name": "opcua-gds-push-node-opcua-test-server",
+  "private": true,
+  "description": "OPC UA push test server on node-opcua for the interoperability tests of opcua-gds-push.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "node-opcua": "2.190.0",
+    "node-opcua-server-configuration": "2.190.0"
+  }
+}

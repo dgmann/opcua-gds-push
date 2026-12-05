@@ -16,6 +16,7 @@ The private key is created on the device and never leaves it: the device creates
 - [Operator guide](docs/operator.md): installation, the `OpcUaServer` resource, status, metrics and alerts, troubleshooting
 - [Bootstrapping a device](docs/bootstrap.md): bringing a new or reset device under management
 - [Using the library](docs/library.md): the core workflow in your own application
+- [Device compatibility](docs/compatibility.md): tested servers and their quirks
 - [Specification](docs/spec.md) and [decisions](docs/adr)
 - [Releasing](docs/releasing.md)
 

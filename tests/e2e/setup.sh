@@ -26,6 +26,7 @@ bao() {
 echo "--- Loading images"
 kind load image-archive --name "$cluster" "$images/operator.tar.gz"
 kind load image-archive --name "$cluster" "$images/test-server.tar.gz"
+kind load image-archive --name "$cluster" "$images/node-opcua.tar.gz"
 
 echo "--- Installing cert-manager $cert_manager_version"
 kubectl apply -f "https://github.com/cert-manager/cert-manager/releases/download/${cert_manager_version}/cert-manager.yaml"
@@ -59,6 +60,20 @@ role_args=(
 bao write pki/roles/opcua "${role_args[@]}" allowed_uri_sans="urn:*" server_flag=true client_flag=true >/dev/null
 bao write pki/roles/no-client-auth "${role_args[@]}" allowed_uri_sans="urn:*" server_flag=true client_flag=false >/dev/null
 bao write pki/roles/strict "${role_args[@]}" allowed_uri_sans="urn:other:*" server_flag=true client_flag=true >/dev/null
+
+# A second CA with an ECDSA key for the ECC certificate types. Its CRL URL appears only in the
+# certificates it issues, so the operator learns it from spec.trustList.crlDistributionPoints.
+if ! bao secrets list | grep -q '^pki-ecc/'; then
+  bao secrets enable -path=pki-ecc pki
+  bao secrets tune -max-lease-ttl=87600h pki-ecc
+  bao write -field=certificate pki-ecc/root/generate/internal \
+    common_name="OpcUaGdsPush E2E ECC Root CA" organization="opcua-gds-push" ttl=87600h key_type=ec key_bits=256 >/dev/null
+fi
+bao write pki-ecc/config/urls \
+  issuing_certificates=http://openbao.pki.svc:8200/v1/pki-ecc/ca \
+  crl_distribution_points=http://openbao.pki.svc:8200/v1/pki-ecc/crl >/dev/null
+bao write pki-ecc/config/crl expiry=72h >/dev/null
+bao write pki-ecc/roles/opcua "${role_args[@]}" allowed_uri_sans="urn:*" server_flag=true client_flag=true >/dev/null
 kubectl wait clusterissuer --all --for=condition=Ready --timeout=120s
 
 echo "--- Starting the test server"
@@ -70,7 +85,11 @@ fi
 kubectl apply -f tests/e2e/test-server.yaml
 bao read -field=certificate pki/cert/ca > artifacts/e2e/ca.crt
 kubectl -n e2e create configmap opcua-ca --from-file=ca.crt=artifacts/e2e/ca.crt --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n e2e wait deployment/opcua-test-server --for=condition=Available --timeout=300s
+bao read -field=certificate pki-ecc/cert/ca > artifacts/e2e/ca-ecc.crt
+# bao prints no final newline; keep the PEM blocks apart.
+{ cat artifacts/e2e/ca.crt; echo; cat artifacts/e2e/ca-ecc.crt; echo; } > artifacts/e2e/ca-both.crt
+kubectl -n e2e create configmap opcua-ca-both --from-file=ca.crt=artifacts/e2e/ca-both.crt --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n e2e wait deployment/opcua-test-server deployment/opcua-node-server --for=condition=Available --timeout=300s
 
 echo "--- Installing the operator"
 helm upgrade --install opcua-gds-push deploy/helm/opcua-gds-push \

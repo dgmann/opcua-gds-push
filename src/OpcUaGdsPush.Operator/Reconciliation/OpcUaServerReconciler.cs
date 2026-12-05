@@ -165,7 +165,8 @@ internal sealed partial class OpcUaServerReconciler(
                 }
             }
         }
-        catch (InvalidConfigurationException ex)
+        // The core rejects a profile it cannot request, for example a subject with attributes OPC UA does not accept.
+        catch (Exception ex) when (ex is InvalidConfigurationException or ArgumentException { ParamName: "profile" })
         {
             status.Failures++;
             SetCondition(status, ConditionReady, false, "InvalidConfiguration", ex.Message, generation, now);

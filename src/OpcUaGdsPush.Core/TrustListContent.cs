@@ -54,6 +54,26 @@ public sealed class TrustListContent
     }
 
     /// <summary>
+    /// True when this trust list, read from a server, has the content of <paramref name="desired"/>.
+    /// Issuer certificates and CRLs that <paramref name="desired"/> lists as trusted are ignored: they add no
+    /// trust. Some servers file the issuer chain passed to UpdateCertificate under the issuers, so that a
+    /// strict comparison would rewrite the trust list after every renewal.
+    /// </summary>
+    internal bool Matches(TrustListContent desired)
+    {
+        ArgumentNullException.ThrowIfNull(desired);
+        return ContentEquals(desired) || new TrustListContent(
+            TrustedCertificates,
+            TrustedCrls,
+            WithoutRedundant(IssuerCertificates, desired.TrustedCertificates, desired.IssuerCertificates),
+            WithoutRedundant(IssuerCrls, desired.TrustedCrls, desired.IssuerCrls)).ContentEquals(desired);
+
+        static IEnumerable<ReadOnlyMemory<byte>> WithoutRedundant(
+            IReadOnlyList<ReadOnlyMemory<byte>> entries, IReadOnlyList<ReadOnlyMemory<byte>> trusted, IReadOnlyList<ReadOnlyMemory<byte>> wanted) =>
+            entries.Where(e => wanted.Any(w => w.Span.SequenceEqual(e.Span)) || !trusted.Any(t => t.Span.SequenceEqual(e.Span)));
+    }
+
+    /// <summary>
     /// The earliest next update of all CRLs in the trust list; null when there is no CRL with a next update.
     /// CRLs that cannot be parsed are ignored.
     /// </summary>

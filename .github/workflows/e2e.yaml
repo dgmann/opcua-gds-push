@@ -61,3 +61,4 @@ jobs:
           kubectl get events -n e2e --sort-by=.lastTimestamp || true
           kubectl -n opcua-gds-push logs deploy/opcua-gds-push --tail=300 || true
           kubectl -n e2e logs deploy/opcua-test-server --tail=100 || true
+          kubectl -n e2e logs deploy/opcua-node-server --tail=100 || true
