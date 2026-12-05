@@ -79,7 +79,28 @@ public sealed class CrdTests
         var crd = context.Transpile(assembly.GetType(typeof(V1Alpha1OpcUaServer).FullName!)!);
         crd.ApiVersion = "apiextensions.k8s.io/v1";
         crd.Kind = "CustomResourceDefinition";
+        LimitListItems(crd.Spec.Versions.Single().Schema.OpenAPIV3Schema.Properties["spec"]);
         return KubernetesYaml.Serialize(crd).ReplaceLineEndings("\n");
+    }
+
+    /// <summary>
+    /// Sets maxLength on the items of string lists, which the transpiler cannot express. Without it, the
+    /// API server estimates the cost of the CEL rules on these lists as too high and rejects the CRD.
+    /// </summary>
+    private static void LimitListItems(V1JSONSchemaProps spec)
+    {
+        (string[] Path, long MaxLength)[] limits =
+        [
+            (["bootstrapFingerprints"], 95), // 32 bytes as hex with colons
+            (["certificate", "dnsNames"], 253),
+            (["certificate", "ipAddresses"], 45), // longest textual IPv6 address
+            (["trustList", "crlDistributionPoints"], 2048),
+        ];
+        foreach (var (path, maxLength) in limits)
+        {
+            var property = path.Aggregate(spec, (schema, name) => schema.Properties[name]);
+            property.Items = new V1JSONSchemaProps { Type = "string", MaxLength = maxLength };
+        }
     }
 
     private static string GenerateRules()

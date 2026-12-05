@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using k8s;
 using k8s.Models;
@@ -8,8 +10,8 @@ namespace OpcUaGdsPush.Operator.E2ETests;
 
 /// <summary>
 /// Drives the installed operator through the life cycle of one OPC UA server: first issuance through
-/// cert-manager and OpenBao, metrics, manual renewal, a refused certificate, a rejected request,
-/// automatic renewal, disabling and deletion. Requires a cluster prepared by <c>tests/e2e/setup.sh</c>
+/// cert-manager and OpenBao, metrics, a changed trust list source, manual renewal, a failover of the
+/// leader, a refused certificate, a rejected request, automatic renewal, disabling and deletion. Requires a cluster prepared by <c>tests/e2e/setup.sh</c>
 /// and <c>OPCUA_GDS_PUSH_E2E=1</c>; the kubeconfig is taken from the default location.
 /// </summary>
 public sealed class OperatorE2ETests : IDisposable
@@ -37,12 +39,13 @@ public sealed class OperatorE2ETests : IDisposable
         Assert.SkipUnless(Enabled, "Set OPCUA_GDS_PUSH_E2E=1 and run against a cluster prepared by tests/e2e/setup.sh.");
 
         Log("First issuance");
+        await ApplyAdditionalCertificatesAsync(SelfSigned("Client A"));
         await _servers.CreateNamespacedAsync(await NewServerAsync(), Namespace, Ct);
         var server = await WaitForAsync(s => Condition(s, "Ready") == "True", TimeSpan.FromMinutes(3));
         var issued = server.Status.Certificate!;
         Assert.Equal("CN=OpcUaGdsPush E2E Root CA, O=opcua-gds-push", issued.Issuer);
         Assert.InRange(issued.NotAfter - issued.NotBefore, TimeSpan.FromHours(720), TimeSpan.FromHours(720) + TimeSpan.FromMinutes(1));
-        Assert.Equal(1, server.Status.TrustList?.TrustedCertificates);
+        Assert.Equal(2, server.Status.TrustList?.TrustedCertificates);
         Assert.NotNull(server.Status.TrustList?.CrlNextUpdate);
         Assert.Contains(await EventReasonsAsync(), r => r == "CertificateIssued");
 
@@ -52,10 +55,22 @@ public sealed class OperatorE2ETests : IDisposable
         Assert.Contains(MetricLine(metrics, "opcua_gds_push_server_ready"), l => l.EndsWith(" 1", StringComparison.Ordinal));
         Assert.NotEmpty(MetricLine(metrics, "opcua_gds_push_certificate_expiry"));
 
+        Log("Changed ConfigMap: the trust list is pushed again without a change of the resource");
+        await ApplyAdditionalCertificatesAsync(SelfSigned("Client A"), SelfSigned("Client B"));
+        server = await WaitForAsync(s => s.Status.TrustList?.TrustedCertificates == 3, TimeSpan.FromMinutes(3));
+        Assert.Equal(issued.Fingerprint, server.Status.Certificate!.Fingerprint);
+
         Log("Manual renewal");
         await PatchAsync(new { spec = new { renewRequest = DateTimeOffset.UtcNow.ToString("O") } });
         server = await WaitForAsync(s => s.Status.Certificate?.Fingerprint != issued.Fingerprint && Condition(s, "Ready") == "True", TimeSpan.FromMinutes(3));
         var renewed = server.Status.Certificate!;
+
+        Log("Leader failover: the other replica takes over");
+        await DeleteLeaderAsync();
+        await PatchAsync(new { spec = new { renewRequest = "after-failover" } });
+        server = await WaitForAsync(s => s.Status.RenewRequest == "after-failover" && Condition(s, "Ready") == "True", TimeSpan.FromMinutes(4));
+        Assert.NotEqual(renewed.Fingerprint, server.Status.Certificate!.Fingerprint);
+        renewed = server.Status.Certificate!;
 
         Log("Issuer without clientAuth: the certificate is refused and the device keeps its certificate");
         await PatchAsync(new { spec = new { issuerRef = new { name = "openbao-no-client-auth" } } });
@@ -104,6 +119,15 @@ public sealed class OperatorE2ETests : IDisposable
             // Already deleted.
         }
 
+        try
+        {
+            _kubernetes.CoreV1.DeleteNamespacedConfigMap(AdditionalCertificates, Namespace);
+        }
+        catch (k8s.Autorest.HttpOperationException)
+        {
+            // Never created.
+        }
+
         _serverClient.Dispose();
         _client?.Dispose();
     }
@@ -123,11 +147,71 @@ public sealed class OperatorE2ETests : IDisposable
                 DnsNames = ["opcua-test-server.e2e.svc"],
             },
             IssuerRef = new IssuerRefSpec { Name = "openbao-opcua", Kind = "ClusterIssuer" },
-            TrustList = new TrustListSpec { CaBundleRef = new KeyReference { Name = "opcua-ca" } },
+            TrustList = new TrustListSpec
+            {
+                CaBundleRef = new KeyReference { Name = "opcua-ca" },
+                AdditionalCertificatesRef = new KeyReference { Name = AdditionalCertificates },
+            },
             CredentialsSecretRef = new LocalObjectReference { Name = "test-server-admin" },
             BootstrapFingerprints = await BootstrapFingerprintsAsync(),
         },
     };
+
+    private string AdditionalCertificates => _name + "-clients";
+
+    private async Task ApplyAdditionalCertificatesAsync(params string[] pems)
+    {
+        var configMap = new V1ConfigMap
+        {
+            Metadata = new V1ObjectMeta { Name = AdditionalCertificates, NamespaceProperty = Namespace },
+            Data = new Dictionary<string, string> { ["ca.crt"] = string.Concat(pems) },
+        };
+        try
+        {
+            await _kubernetes.CoreV1.ReplaceNamespacedConfigMapAsync(configMap, AdditionalCertificates, Namespace, cancellationToken: Ct);
+        }
+        catch (k8s.Autorest.HttpOperationException ex) when (ex.Response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            await _kubernetes.CoreV1.CreateNamespacedConfigMapAsync(configMap, Namespace, cancellationToken: Ct);
+        }
+    }
+
+    // Stable per name within a test run, so that "Client A" is the same certificate both times.
+    private readonly Dictionary<string, string> _selfSigned = [];
+
+    private string SelfSigned(string commonName)
+    {
+        if (!_selfSigned.TryGetValue(commonName, out var pem))
+        {
+            using var key = RSA.Create(2048);
+            var request = new CertificateRequest($"CN={commonName}, O=opcua-gds-push e2e", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
+            pem = certificate.ExportCertificatePem() + "\n";
+            _selfSigned[commonName] = pem;
+        }
+
+        return pem;
+    }
+
+    /// <summary>Deletes the operator pod that holds the leader lease and waits until a new leader is elected.</summary>
+    private async Task DeleteLeaderAsync()
+    {
+        var leases = await _kubernetes.CoordinationV1.ListNamespacedLeaseAsync(OperatorNamespace, cancellationToken: Ct);
+        var lease = Assert.Single(leases.Items, l => l.Spec.HolderIdentity is not null);
+        var leader = lease.Spec.HolderIdentity;
+        var pods = await _kubernetes.CoreV1.ListNamespacedPodAsync(OperatorNamespace, cancellationToken: Ct);
+        Assert.True(pods.Items.Count(p => p.Status.Phase == "Running") >= 2, "The failover test needs two operator replicas.");
+        var pod = Assert.Single(pods.Items, p => leader.StartsWith(p.Name(), StringComparison.Ordinal));
+        await _kubernetes.CoreV1.DeleteNamespacedPodAsync(pod.Name(), OperatorNamespace, gracePeriodSeconds: 0, cancellationToken: Ct);
+        await PollAsync(
+            async () =>
+            {
+                var current = await _kubernetes.CoordinationV1.ReadNamespacedLeaseAsync(lease.Name(), OperatorNamespace, cancellationToken: Ct);
+                return current.Spec.HolderIdentity is { } holder && holder != leader;
+            },
+            TimeSpan.FromMinutes(2),
+            "No new leader was elected.");
+    }
 
     /// <summary>The test server prints the fingerprints of its self-signed certificates on start.</summary>
     private async Task<IList<string>> BootstrapFingerprintsAsync()
@@ -198,13 +282,21 @@ public sealed class OperatorE2ETests : IDisposable
         return [.. list.GetProperty("items").EnumerateArray()];
     }
 
+    /// <summary>The metrics of the leader; the other replicas do not reconcile and report no servers.</summary>
     private async Task<string> MetricsAsync()
     {
-        var services = await _kubernetes.CoreV1.ListNamespacedServiceAsync(OperatorNamespace, cancellationToken: Ct);
-        var service = Assert.Single(services.Items, s => s.Name().EndsWith("-metrics", StringComparison.Ordinal));
-        using var stream = await _kubernetes.CoreV1.ConnectGetNamespacedServiceProxyWithPathAsync($"{service.Name()}:http", OperatorNamespace, "metrics", cancellationToken: Ct);
+        var leader = await LeaderPodAsync();
+        using var stream = await _kubernetes.CoreV1.ConnectGetNamespacedPodProxyWithPathAsync($"{leader}:8080", OperatorNamespace, "metrics", cancellationToken: Ct);
         using var reader = new StreamReader(stream);
         return await reader.ReadToEndAsync(Ct);
+    }
+
+    private async Task<string> LeaderPodAsync()
+    {
+        var leases = await _kubernetes.CoordinationV1.ListNamespacedLeaseAsync(OperatorNamespace, cancellationToken: Ct);
+        var holder = Assert.Single(leases.Items, l => l.Spec.HolderIdentity is not null).Spec.HolderIdentity;
+        var pods = await _kubernetes.CoreV1.ListNamespacedPodAsync(OperatorNamespace, cancellationToken: Ct);
+        return Assert.Single(pods.Items, p => holder.StartsWith(p.Name(), StringComparison.Ordinal)).Name();
     }
 
     private List<string> MetricLine(string metrics, string prefix) =>

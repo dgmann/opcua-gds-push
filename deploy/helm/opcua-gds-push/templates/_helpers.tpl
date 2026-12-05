@@ -25,3 +25,8 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 {{- default "default" .Values.serviceAccount.name -}}
 {{- end -}}
 {{- end -}}
+
+{{/* Seconds as a .NET TimeSpan (d.hh:mm:ss). */}}
+{{- define "opcua-gds-push.timespan" -}}
+{{- printf "%d.%02d:%02d:%02d" (div . 86400) (mod (div . 3600) 24) (mod (div . 60) 60) (mod . 60) -}}
+{{- end -}}
