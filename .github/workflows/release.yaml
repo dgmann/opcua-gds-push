@@ -1,0 +1,164 @@
+name: release
+
+# Publishes one artefact per tag: core-v*, certmanager-v* or operator-v*. See docs/releasing.md.
+
+on:
+  push:
+    tags:
+      - "core-v*"
+      - "certmanager-v*"
+      - "operator-v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      artefact: ${{ steps.tag.outputs.artefact }}
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - id: tag
+        name: Parse tag
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          artefact="${tag%%-v*}"
+          version="${tag#*-v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "Tag $tag does not carry a semantic version." >&2
+            exit 1
+          fi
+          echo "artefact=$artefact" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - run: dotnet restore OpcUaGdsPush.slnx --locked-mode
+      - run: dotnet build OpcUaGdsPush.slnx --no-restore --configuration Release
+      - run: dotnet test --solution OpcUaGdsPush.slnx --no-build --configuration Release
+
+  nuget:
+    needs: [prepare, test]
+    if: needs.prepare.outputs.artefact == 'core' || needs.prepare.outputs.artefact == 'certmanager'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # NuGet trusted publishing
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Pack
+        run: |
+          if [ "${{ needs.prepare.outputs.artefact }}" = core ]; then
+            projects="src/OpcUaGdsPush.Core src/OpcUaGdsPush.Testing"
+          else
+            projects="src/OpcUaGdsPush.CertManager"
+          fi
+          for project in $projects; do
+            dotnet pack "$project" --configuration Release --output artifacts/packages
+          done
+          ls artifacts/packages
+
+      - name: Check versions
+        run: |
+          for package in artifacts/packages/*.nupkg; do
+            case "$package" in
+              *".${{ needs.prepare.outputs.version }}.nupkg") ;;
+              *) echo "$package does not carry version ${{ needs.prepare.outputs.version }}." >&2; exit 1 ;;
+            esac
+          done
+
+      - uses: NuGet/login@v1
+        id: nuget
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Push
+        run: >-
+          dotnet nuget push "artifacts/packages/*.nupkg"
+          --api-key "${{ steps.nuget.outputs.NUGET_API_KEY }}"
+          --source https://api.nuget.org/v3/index.json
+
+  operator:
+    needs: [prepare, test]
+    if: needs.prepare.outputs.artefact == 'operator'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: azure/setup-helm@v5
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image
+        run: |
+          tags="${{ needs.prepare.outputs.version }}"
+          if [ "${{ needs.prepare.outputs.prerelease }}" = false ]; then tags="$tags;latest"; fi
+          dotnet publish src/OpcUaGdsPush.Operator --configuration Release -t:PublishContainer \
+            "-p:ContainerImageTags=\"$tags\""
+
+      - name: Push chart
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+          helm package deploy/helm/opcua-gds-push \
+            --version "${{ needs.prepare.outputs.version }}" \
+            --app-version "${{ needs.prepare.outputs.version }}" \
+            --destination artifacts/chart
+          helm push artifacts/chart/opcua-gds-push-${{ needs.prepare.outputs.version }}.tgz oci://ghcr.io/dgmann/charts
+
+  github-release:
+    needs: [prepare, nuget, operator]
+    if: always() && needs.prepare.result == 'success' && (needs.nuget.result == 'success' || needs.operator.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          flags=(--generate-notes --verify-tag)
+          if [ "${{ needs.prepare.outputs.prerelease }}" = true ]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" "${flags[@]}"
