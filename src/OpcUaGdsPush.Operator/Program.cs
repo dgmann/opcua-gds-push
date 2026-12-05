@@ -5,8 +5,9 @@ using OpcUaGdsPush.Operator.Controllers;
 using OpcUaGdsPush.Operator.Entities;
 using OpcUaGdsPush.Operator.Kubernetes;
 using OpcUaGdsPush.Operator.Reconciliation;
+using OpenTelemetry.Metrics;
 
-var builder = Host.CreateApplicationBuilder(args);
+var builder = WebApplication.CreateSlimBuilder(args);
 
 builder.Services.Configure<OperatorOptions>(builder.Configuration.GetSection("Operator"));
 builder.Services.AddSingleton(OperatorNamespace.FromEnvironment());
@@ -21,6 +22,13 @@ builder.Services.AddOpcUaGdsPush(o => o.Sessions = o.Sessions with
 builder.Services.AddSingleton<ISignerFactory, CertManagerSignerFactory>();
 builder.Services.AddSingleton<IClusterResources, ClusterResources>();
 builder.Services.AddSingleton<OpcUaServerReconciler>();
+builder.Services.AddSingleton<OperatorMetrics>();
+
+builder.Services.AddHealthChecks();
+builder.Services.AddOpenTelemetry().WithMetrics(metrics => metrics
+    .AddMeter(GdsPushDiagnostics.Name, OperatorMetrics.MeterName)
+    .AddRuntimeInstrumentation()
+    .AddPrometheusExporter());
 
 builder.Services
     .AddKubernetesOperator(settings =>
@@ -31,5 +39,8 @@ builder.Services
     })
     .AddController<OpcUaServerController, V1Alpha1OpcUaServer>();
 
-using var host = builder.Build();
-await host.RunAsync().ConfigureAwait(false);
+var app = builder.Build();
+app.MapHealthChecks("/healthz");
+app.MapHealthChecks("/readyz");
+app.MapPrometheusScrapingEndpoint("/metrics");
+await app.RunAsync().ConfigureAwait(false);

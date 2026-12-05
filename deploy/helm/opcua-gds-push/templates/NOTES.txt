@@ -1,0 +1,8 @@
+The opcua-gds-push operator is installed in {{ .Release.Namespace }}.
+
+Its OPC UA client certificate is stored in the Secret {{ .Values.clientCertificate.secretName }} (ApplicationUri {{ .Values.clientCertificate.applicationUri }}).
+Devices accept the operator once they trust that certificate's issuer and, for the first push, a user with the SecurityAdmin role.
+
+Declare a server, for example from deploy/examples/opcuaserver.yaml in the repository, and watch it with:
+
+  kubectl get opcuaservers -A

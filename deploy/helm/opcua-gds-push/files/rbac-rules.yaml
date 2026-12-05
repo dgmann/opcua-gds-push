@@ -1,0 +1,57 @@
+# Generated from the RBAC attributes of OpcUaServerController; see CrdTests.
+- apiGroups:
+  - ""
+  nonResourceURLs: []
+  resources:
+  - events
+  verbs:
+  - get
+  - list
+  - create
+  - patch
+- apiGroups:
+  - ""
+  nonResourceURLs: []
+  resources:
+  - secrets
+  - configmaps
+  verbs:
+  - get
+- apiGroups:
+  - cert-manager.io
+  nonResourceURLs: []
+  resources:
+  - certificaterequests
+  verbs:
+  - get
+  - list
+  - create
+  - delete
+- apiGroups:
+  - coordination.k8s.io
+  nonResourceURLs: []
+  resources:
+  - leases
+  verbs:
+  - get
+  - create
+  - update
+  - patch
+- apiGroups:
+  - opcuagdspush.dgmann.github.io
+  resources:
+  - opcuaservers
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - opcuagdspush.dgmann.github.io
+  resources:
+  - opcuaservers/status
+  verbs:
+  - get
+  - update
+  - patch

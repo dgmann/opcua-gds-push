@@ -1,0 +1,261 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: opcuaservers.opcuagdspush.dgmann.github.io
+spec:
+  group: opcuagdspush.dgmann.github.io
+  names:
+    kind: OpcUaServer
+    listKind: OpcUaServerList
+    plural: opcuaservers
+    shortNames:
+    - opcua
+    singular: opcuaserver
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.endpointUrl
+      name: Endpoint
+      priority: 0
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      priority: 0
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].reason
+      name: Reason
+      priority: 0
+      type: string
+    - jsonPath: .status.certificate.notAfter
+      name: Expires
+      priority: 0
+      type: date
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      priority: 0
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: An OPC UA server whose application certificate and trust list are managed through the push model of OPC 10000-12.
+        properties:
+          spec:
+            properties:
+              applicationUri:
+                description: ApplicationUri of the server. It must match the URI the server puts into its CSR.
+                type: string
+              bootstrapFingerprints:
+                description: SHA-256 fingerprints of server certificates accepted before the server has a certificate from the issuer (bootstrap). Hex, with or without colons.
+                items:
+                  type: string
+                type: array
+              certificate:
+                description: The application certificate to issue.
+                properties:
+                  dnsNames:
+                    description: DNS names the certificate must contain.
+                    items:
+                      type: string
+                    type: array
+                  duration:
+                    description: 'Lifetime of the certificate as a Go duration, for example 720h. Default: 720h.'
+                    nullable: true
+                    pattern: ^([0-9]+h)?([0-9]+m)?([0-9]+s)?$
+                    type: string
+                  ipAddresses:
+                    description: IP addresses the certificate must contain.
+                    items:
+                      type: string
+                    type: array
+                  renewBefore:
+                    description: 'How long before expiry the certificate is renewed, as a Go duration. Default: one third of the duration.'
+                    nullable: true
+                    pattern: ^([0-9]+h)?([0-9]+m)?([0-9]+s)?$
+                    type: string
+                  subject:
+                    description: Subject distinguished name, for example 'CN=Press 4, O=Example'.
+                    type: string
+                  type:
+                    description: Certificate type.
+                    enum:
+                    - RsaSha256
+                    - NistP256
+                    - NistP384
+                    type: string
+                required:
+                - subject
+                type: object
+              credentialsSecretRef:
+                description: Secret in the same namespace with the keys 'username' and 'password' of a user mapped to the SecurityAdmin role.
+                properties:
+                  name:
+                    type: string
+                required:
+                - name
+                type: object
+              disabled:
+                description: Stops certificate management for this server. The current certificate stays on the device and expires on its own.
+                type: boolean
+              endpointUrl:
+                description: Endpoint URL of the server, for example opc.tcp://press4.example.test:4840.
+                pattern: ^opc\.tcp://.+
+                type: string
+              issuerRef:
+                description: cert-manager issuer that signs the certificate.
+                properties:
+                  group:
+                    description: 'API group of the issuer. Default: cert-manager.io.'
+                    type: string
+                  kind:
+                    description: 'Issuer, ClusterIssuer or the kind of an external issuer. Default: Issuer.'
+                    type: string
+                  name:
+                    type: string
+                required:
+                - name
+                type: object
+              renewRequest:
+                description: Set to a new value, for example the current time, to renew the certificate now. The handled value is reported in status.renewRequest.
+                nullable: true
+                type: string
+              trustList:
+                description: CA certificates and CRL settings for the server's trust list and for checking the server certificate.
+                properties:
+                  additionalCertificatesRef:
+                    description: Optional ConfigMap or Secret with additional PEM encoded certificates the server trusts, for example clients.
+                    nullable: true
+                    properties:
+                      key:
+                        description: 'Key in the ConfigMap or Secret. Default: ca.crt.'
+                        type: string
+                      kind:
+                        description: 'ConfigMap or Secret. Default: ConfigMap.'
+                        enum:
+                        - ConfigMap
+                        - Secret
+                        type: string
+                      name:
+                        type: string
+                    required:
+                    - name
+                    type: object
+                  caBundleRef:
+                    description: ConfigMap or Secret in the same namespace with the PEM encoded CA certificates of the issuer, for example a trust-manager Bundle.
+                    properties:
+                      key:
+                        description: 'Key in the ConfigMap or Secret. Default: ca.crt.'
+                        type: string
+                      kind:
+                        description: 'ConfigMap or Secret. Default: ConfigMap.'
+                        enum:
+                        - ConfigMap
+                        - Secret
+                        type: string
+                      name:
+                        type: string
+                    required:
+                    - name
+                    type: object
+                  crls:
+                    description: 'Fetch CRLs from the CRL distribution points of the CAs and push them. Disable only for issuers without CRL, such as the cert-manager CA issuer in tests. Default: true.'
+                    type: boolean
+                required:
+                - caBundleRef
+                type: object
+            required:
+            - applicationUri
+            - certificate
+            - credentialsSecretRef
+            - endpointUrl
+            - issuerRef
+            - trustList
+            type: object
+          status:
+            properties:
+              certificate:
+                description: The certificate the operator activated last.
+                nullable: true
+                properties:
+                  appliedAt:
+                    description: Time of the ApplyChanges that activated the certificate.
+                    format: date-time
+                    type: string
+                  fingerprint:
+                    type: string
+                  issuer:
+                    type: string
+                  notAfter:
+                    format: date-time
+                    type: string
+                  notBefore:
+                    format: date-time
+                    type: string
+                  profileHash:
+                    description: Hash of the certificate profile it was issued for; a change triggers a renewal.
+                    type: string
+                  serialNumber:
+                    type: string
+                type: object
+              conditions:
+                items:
+                  properties:
+                    lastTransitionTime:
+                      format: date-time
+                      type: string
+                    message:
+                      type: string
+                    observedGeneration:
+                      format: int64
+                      nullable: true
+                      type: integer
+                    reason:
+                      type: string
+                    status:
+                      type: string
+                    type:
+                      type: string
+                  type: object
+                type: array
+              failures:
+                description: Consecutive failed attempts, for the retry backoff.
+                format: int32
+                type: integer
+              nextEvaluation:
+                description: Time of the next planned check.
+                format: date-time
+                nullable: true
+                type: string
+              observedGeneration:
+                format: int64
+                nullable: true
+                type: integer
+              renewRequest:
+                description: The spec.renewRequest value of the last manual renewal.
+                nullable: true
+                type: string
+              trustList:
+                description: The trust list the operator applied last.
+                nullable: true
+                properties:
+                  appliedAt:
+                    format: date-time
+                    type: string
+                  contentHash:
+                    description: Hash of the applied trust list content.
+                    type: string
+                  crlNextUpdate:
+                    format: date-time
+                    nullable: true
+                    type: string
+                  trustedCertificates:
+                    format: int32
+                    type: integer
+                type: object
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

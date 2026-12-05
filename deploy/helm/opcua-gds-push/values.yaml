@@ -1,0 +1,64 @@
+image:
+  repository: ghcr.io/dgmann/opcua-gds-push-operator
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# More than one replica is safe: leader election lets only one reconcile.
+replicas: 1
+
+# The operator's own OPC UA client certificate, issued by cert-manager. Devices must trust its issuer
+# (the trust list the operator pushes contains the CA bundle of each OpcUaServer).
+clientCertificate:
+  # Create the cert-manager Certificate. Set to false to provide the kubernetes.io/tls Secret yourself.
+  create: true
+  secretName: opcua-gds-push-client
+  applicationUri: urn:opcua-gds-push:operator
+  applicationName: OpcUaGdsPush Operator
+  commonName: OpcUaGdsPush Operator
+  organization: ""
+  duration: 720h
+  renewBefore: 240h
+  # RSA works with every security policy the operator uses (Basic256Sha256, Aes*).
+  privateKey:
+    algorithm: RSA
+    size: 2048
+  issuerRef:
+    name: ""
+    kind: ClusterIssuer
+    group: cert-manager.io
+
+# Completed CertificateRequests kept per OpcUaServer.
+keepCertificateRequests: 3
+
+logLevel: Information
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 384Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+metrics:
+  service:
+    port: 8080
+  serviceMonitor:
+    # Requires the Prometheus operator CRDs.
+    enabled: false
+    interval: 60s
+    labels: {}
