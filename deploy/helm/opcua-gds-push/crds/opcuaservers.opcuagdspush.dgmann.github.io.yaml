@@ -29,7 +29,7 @@ spec:
     - jsonPath: .status.certificate.notAfter
       name: Expires
       priority: 0
-      type: date
+      type: string
     - jsonPath: .metadata.creationTimestamp
       name: Age
       priority: 0
@@ -156,8 +156,13 @@ spec:
                     required:
                     - name
                     type: object
+                  crlDistributionPoints:
+                    description: "HTTP URLs where the CAs publish their CRLs. Needed only for CAs that did not issue the operator's client certificate: for those, the URL is taken from the issued certificates."
+                    items:
+                      type: string
+                    type: array
                   crls:
-                    description: 'Fetch CRLs from the CRL distribution points of the CAs and push them. Disable only for issuers without CRL, such as the cert-manager CA issuer in tests. Default: true.'
+                    description: 'Fetch the CRLs of the CAs and push them. Disable only for issuers without CRL, such as the cert-manager CA issuer in tests. Default: true.'
                     type: boolean
                 required:
                 - caBundleRef

@@ -13,8 +13,16 @@ public sealed record LocalTestSignerOptions
     /// <summary>Subject of the CA certificate.</summary>
     public string CaSubject { get; init; } = "CN=OpcUaGdsPush Local Test CA, O=opcua-gds-push";
 
-    /// <summary>CRL distribution point written into the CA certificate; none if null.</summary>
+    /// <summary>
+    /// URL of the CA's CRL, written into the certificates it issues like a real PKI does; none if null.
+    /// </summary>
     public Uri? CrlDistributionPoint { get; init; }
+
+    /// <summary>
+    /// Also write <see cref="CrlDistributionPoint"/> into the self-signed CA certificate. Default: false,
+    /// because real CA certificates point to the parent's CRL or have no distribution point.
+    /// </summary>
+    public bool CrlDistributionPointInCaCertificate { get; init; }
 
     /// <summary>Time until the next update of CRLs created by <see cref="LocalTestSigner.CreateCrl"/>. Default: 7 days.</summary>
     public TimeSpan CrlLifetime { get; init; } = TimeSpan.FromDays(7);
@@ -68,7 +76,7 @@ public sealed class LocalTestSigner : ICertificateSigner, IDisposable
         request.CertificateExtensions.Add(new X509KeyUsageExtension(
             X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign | X509KeyUsageFlags.DigitalSignature, true));
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
-        if (_options.CrlDistributionPoint is { } cdp)
+        if (_options.CrlDistributionPoint is { } cdp && _options.CrlDistributionPointInCaCertificate)
         {
             request.CertificateExtensions.Add(
                 CertificateRevocationListBuilder.BuildCrlDistributionPointExtension([cdp.AbsoluteUri]));
@@ -115,6 +123,10 @@ public sealed class LocalTestSigner : ICertificateSigner, IDisposable
         csr.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([ServerAuth, ClientAuth], false));
         csr.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(csr.PublicKey, false));
         csr.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Certificate, true, false));
+        if (_options.CrlDistributionPoint is { } cdp)
+        {
+            csr.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension([cdp.AbsoluteUri]));
+        }
 
         var serial = RandomNumberGenerator.GetBytes(16);
         serial[0] &= 0x7F;

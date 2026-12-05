@@ -4,14 +4,17 @@
   "minimumReleaseAge": "3 days",
   "customManagers": [
     {
-      "description": "cert-manager version used by the kind tests.",
+      "description": "cert-manager version used by the kind and end-to-end tests.",
       "customType": "regex",
-      "managerFilePatterns": ["/^\\.github/workflows/kind\\.yaml$/"],
-      "matchStrings": ["CERT_MANAGER_VERSION: (?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+      "managerFilePatterns": ["/^\\.github/workflows/(kind|e2e)\\.yaml$/", "/^tests/e2e/setup\\.sh$/"],
+      "matchStrings": ["CERT_MANAGER_VERSION(?::|:-) ?(?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
       "depNameTemplate": "cert-manager/cert-manager",
       "datasourceTemplate": "github-releases"
     }
   ],
+  "kubernetes": {
+    "managerFilePatterns": ["/^tests/e2e/.+\\.yaml$/"]
+  },
   "packageRules": [
     {
       "description": "The OPC UA stack is updated together and only through reviewed pull requests.",

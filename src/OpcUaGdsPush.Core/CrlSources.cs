@@ -26,13 +26,23 @@ public sealed record CdpCrlSourceOptions
 }
 
 /// <summary>
-/// Fetches CRLs over HTTP from the CRL distribution points of the CA certificate. Works with any CA
-/// that publishes its CRL there, without backend-specific code.
+/// Fetches CRLs over HTTP from CRL distribution points. Works with any CA that publishes its CRL
+/// over HTTP, without backend-specific code.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The URL of a CA's own CRL is in the CRL distribution point extension of the certificates the CA
+/// issued; the extension in the CA certificate itself points to the CRL of the parent CA, and a root
+/// usually has none. Register the URLs with <see cref="AddDistributionPoints(X509Certificate2)"/> for a
+/// certificate issued by the CA, for example the client certificate or a newly issued server
+/// certificate, or with <see cref="AddDistributionPoints(X500DistinguishedName, IEnumerable{Uri})"/>.
+/// The distribution points of the CA certificate are tried as well.
+/// </para>
+/// <para>
 /// A CRL is used only when the CA signed it and its next update has not passed. CRLs are cached
 /// until <see cref="CdpCrlSourceOptions.RefreshMargin"/> before their next update. If fetching fails,
 /// the cached CRL is returned as long as it is still valid.
+/// </para>
 /// </remarks>
 public sealed partial class CdpCrlSource : ICrlSource
 {
@@ -41,6 +51,7 @@ public sealed partial class CdpCrlSource : ICrlSource
     private readonly ILogger _logger;
     private readonly CdpCrlSourceOptions _options;
     private readonly ConcurrentDictionary<string, CertificateRevocationList> _cache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _distributionPoints = new(StringComparer.Ordinal);
 
     /// <summary>Creates a CRL source.</summary>
     public CdpCrlSource(
@@ -56,6 +67,28 @@ public sealed partial class CdpCrlSource : ICrlSource
         _logger = logger ?? NullLogger<CdpCrlSource>.Instance;
     }
 
+    /// <summary>Registers the CRL distribution points of a certificate as sources for the CRL of its issuer.</summary>
+    public void AddDistributionPoints(X509Certificate2 issuedCertificate)
+    {
+        ArgumentNullException.ThrowIfNull(issuedCertificate);
+        var uris = X509Asn1.GetCrlDistributionPointUris(issuedCertificate)
+            .Select(u => Uri.TryCreate(u, UriKind.Absolute, out var uri) ? uri : null)
+            .OfType<Uri>();
+        AddDistributionPoints(issuedCertificate.IssuerName, uris);
+    }
+
+    /// <summary>Registers URLs where the CRL of the CA with the given subject is published.</summary>
+    public void AddDistributionPoints(X500DistinguishedName issuer, IEnumerable<Uri> uris)
+    {
+        ArgumentNullException.ThrowIfNull(issuer);
+        ArgumentNullException.ThrowIfNull(uris);
+        var known = _distributionPoints.GetOrAdd(NameKey(issuer), _ => new(StringComparer.Ordinal));
+        foreach (var uri in uris.Where(IsHttp))
+        {
+            known.TryAdd(uri.AbsoluteUri, 0);
+        }
+    }
+
     /// <inheritdoc />
     public async ValueTask<CertificateRevocationList> GetCrlAsync(X509Certificate2 issuer, CancellationToken cancellationToken = default)
     {
@@ -69,9 +102,10 @@ public sealed partial class CdpCrlSource : ICrlSource
             return cached;
         }
 
-        var uris = X509Asn1.GetCrlDistributionPointUris(issuer)
-            .Where(u => Uri.TryCreate(u, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
-            .ToList();
+        var registered = _distributionPoints.TryGetValue(NameKey(issuer.SubjectName), out var known) ? known.Keys.Order(StringComparer.Ordinal).ToList() : [];
+        var own = X509Asn1.GetCrlDistributionPointUris(issuer)
+            .Where(u => Uri.TryCreate(u, UriKind.Absolute, out var uri) && IsHttp(uri));
+        var uris = registered.Concat(own).Distinct(StringComparer.Ordinal).ToList();
         if (uris.Count == 0)
         {
             LogNoDistributionPoint(_logger, issuer.Subject);
@@ -96,7 +130,7 @@ public sealed partial class CdpCrlSource : ICrlSource
         throw new GdsPushException(
             GdsPushErrorKind.CrlUnavailable,
             uris.Count == 0
-                ? $"The CA '{issuer.Subject}' has no HTTP CRL distribution point."
+                ? $"No CRL distribution point is known for the CA '{issuer.Subject}'. It is taken from certificates the CA issued, such as the operator's client certificate, or can be configured."
                 : $"No valid CRL could be fetched for the CA '{issuer.Subject}'.");
     }
 
@@ -130,7 +164,11 @@ public sealed partial class CdpCrlSource : ICrlSource
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The CA '{Subject}' has no HTTP CRL distribution point.")]
+    private static string NameKey(X500DistinguishedName name) => Convert.ToHexString(name.RawData);
+
+    private static bool IsHttp(Uri uri) => uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No CRL distribution point is known for the CA '{Subject}'.")]
     private static partial void LogNoDistributionPoint(ILogger logger, string subject);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Using the cached CRL of '{Subject}', valid until {NextUpdate}, because no fresh CRL could be fetched.")]

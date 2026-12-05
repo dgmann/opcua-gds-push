@@ -16,6 +16,7 @@ internal sealed partial class OpcUaServerReconciler(
     IPushSessionFactory sessions,
     ISignerFactory signers,
     ICrlSource crlSource,
+    IClientIdentityProvider clientIdentity,
     IClusterResources resources,
     IOptions<OperatorOptions> options,
     TimeProvider timeProvider,
@@ -60,6 +61,11 @@ internal sealed partial class OpcUaServerReconciler(
                 : [];
             try
             {
+                if (spec.TrustList.Crls)
+                {
+                    await RegisterDistributionPointsAsync(spec, cas, cancellationToken).ConfigureAwait(false);
+                }
+
                 var crls = new List<CertificateRevocationList>();
                 var builder = new TrustListBuilder();
                 foreach (var ca in cas)
@@ -109,6 +115,7 @@ internal sealed partial class OpcUaServerReconciler(
                         }
                         using var result = await renewal.RenewAsync(target, profile, trustList, cancellationToken).ConfigureAwait(false);
                         status.Certificate = ToStatus(result.Certificate, result.AppliedAt, profileHash);
+                        (crlSource as CdpCrlSource)?.AddDistributionPoints(result.Certificate);
                         RecordTrustList(status, result.TrustList, trustListHash, trustList, now);
                         status.RenewRequest = spec.RenewRequest;
                         events.Add(new OperatorEvent(
@@ -218,6 +225,33 @@ internal sealed partial class OpcUaServerReconciler(
         existing.Reason = reason;
         existing.Message = message;
         existing.ObservedGeneration = generation;
+    }
+
+    /// <summary>
+    /// A CA publishes the URL of its CRL in the certificates it issues, not in its own certificate. Learn
+    /// it from the operator's client certificate, which usually comes from the same CA, and take
+    /// configured URLs for the others.
+    /// </summary>
+    private async Task RegisterDistributionPointsAsync(OpcUaServerSpec spec, List<X509Certificate2> cas, CancellationToken cancellationToken)
+    {
+        if (crlSource is not CdpCrlSource cdp)
+        {
+            return;
+        }
+
+        cdp.AddDistributionPoints((await clientIdentity.GetIdentityAsync(cancellationToken).ConfigureAwait(false)).Certificate);
+        var configured = new List<Uri>();
+        foreach (var url in spec.TrustList.CrlDistributionPoints)
+        {
+            configured.Add(Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+                ? uri
+                : throw new InvalidConfigurationException($"'{url}' is not an HTTP URL."));
+        }
+
+        foreach (var ca in cas)
+        {
+            cdp.AddDistributionPoints(ca.SubjectName, configured);
+        }
     }
 
     private async Task<PushTarget> BuildTargetAsync(

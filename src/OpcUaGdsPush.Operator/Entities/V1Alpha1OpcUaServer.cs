@@ -11,7 +11,7 @@ namespace OpcUaGdsPush.Operator.Entities;
 [GenericAdditionalPrinterColumn(".spec.endpointUrl", "Endpoint", "string")]
 [GenericAdditionalPrinterColumn(".status.conditions[?(@.type==\"Ready\")].status", "Ready", "string")]
 [GenericAdditionalPrinterColumn(".status.conditions[?(@.type==\"Ready\")].reason", "Reason", "string")]
-[GenericAdditionalPrinterColumn(".status.certificate.notAfter", "Expires", "date")]
+[GenericAdditionalPrinterColumn(".status.certificate.notAfter", "Expires", "string")]
 [GenericAdditionalPrinterColumn(".metadata.creationTimestamp", "Age", "date")]
 [Description("An OPC UA server whose application certificate and trust list are managed through the push model of OPC 10000-12.")]
 public sealed class V1Alpha1OpcUaServer : CustomKubernetesEntity<OpcUaServerSpec, OpcUaServerStatus>
@@ -127,7 +127,11 @@ public sealed class TrustListSpec
     [JsonPropertyName("additionalCertificatesRef")]
     public KeyReference? AdditionalCertificatesRef { get; set; }
 
-    [Description("Fetch CRLs from the CRL distribution points of the CAs and push them. Disable only for issuers without CRL, such as the cert-manager CA issuer in tests. Default: true.")]
+    [Description("HTTP URLs where the CAs publish their CRLs. Needed only for CAs that did not issue the operator's client certificate: for those, the URL is taken from the issued certificates.")]
+    [JsonPropertyName("crlDistributionPoints")]
+    public IList<string> CrlDistributionPoints { get; set; } = [];
+
+    [Description("Fetch the CRLs of the CAs and push them. Disable only for issuers without CRL, such as the cert-manager CA issuer in tests. Default: true.")]
     [JsonPropertyName("crls")]
     public bool Crls { get; set; } = true;
 }

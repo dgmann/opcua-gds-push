@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>End-to-end tests of the installed operator in a kind cluster prepared by tests/e2e/setup.sh.</Description>
+    <NoWarn>$(NoWarn);CA1716</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OpcUaGdsPush.Operator\OpcUaGdsPush.Operator.csproj" />
+  </ItemGroup>
+
+</Project>
