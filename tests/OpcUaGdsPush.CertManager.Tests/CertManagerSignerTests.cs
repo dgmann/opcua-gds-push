@@ -101,6 +101,39 @@ public sealed class CertManagerSignerTests : IDisposable
             CertManagerSigner.Usages(CertificateType.NistP384));
 
     [Fact]
+    public void UsagesFollowTheKeyUsagesTheCsrAsksFor()
+    {
+        // node-opcua asks for keyCertSign; cert-manager refuses requests whose usages differ from the CSR.
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=Press 4", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(
+            X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation | X509KeyUsageFlags.KeyEncipherment
+            | X509KeyUsageFlags.DataEncipherment | X509KeyUsageFlags.KeyCertSign,
+            critical: true));
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
+            [new Oid("1.3.6.1.5.5.7.3.1"), new Oid("1.3.6.1.5.5.7.3.2")], critical: false));
+
+        Assert.Equal(
+            ["digital signature", "content commitment", "key encipherment", "data encipherment", "cert sign", "server auth", "client auth"],
+            CertManagerSigner.Usages(CertificateType.RsaSha256, request.CreateSigningRequest()));
+    }
+
+    [Fact]
+    public void UsagesAreThoseOfOpcUaOnlyWhenTheCsrHasNoUsageExtension()
+    {
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=Press 4", ecdsa, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyAgreement, critical: true));
+
+        Assert.Equal(
+            ["digital signature", "key agreement"],
+            CertManagerSigner.Usages(CertificateType.NistP256, request.CreateSigningRequest()));
+        Assert.Equal(
+            CertManagerSigner.Usages(CertificateType.NistP256),
+            CertManagerSigner.Usages(CertificateType.NistP256, CreateCsr(CertificateType.NistP256)));
+    }
+
+    [Fact]
     public async Task PendingRequestIsPolledUntilReady()
     {
         var reads = 0;
@@ -200,6 +233,7 @@ public sealed class CertManagerSignerTests : IDisposable
     public async Task ForbiddenApiCallIsReportedAsRejection()
     {
         _api.FailCreateWith = HttpStatusCode.Forbidden;
+        _api.FailCreateMessage = "admission webhook \\\"example\\\" denied the request: not allowed";
         using var signer = CreateSigner();
 
         var exception = await Assert.ThrowsAsync<GdsPushException>(async () =>
@@ -207,6 +241,7 @@ public sealed class CertManagerSignerTests : IDisposable
 
         Assert.Equal(GdsPushErrorKind.SignerRejected, exception.Kind);
         Assert.Contains("403", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("denied the request: not allowed", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using OpcUaGdsPush.Internal;
 
 namespace OpcUaGdsPush;
 
@@ -129,6 +130,10 @@ public sealed partial class CertificateRenewal
     /// The desired trust list. Its trusted certificates are the trust anchors for validating the issued certificate.
     /// </param>
     /// <param name="cancellationToken">Cancels the workflow; staged changes are cancelled on the server.</param>
+    /// <exception cref="ArgumentException">
+    /// The subject of the profile cannot be requested: OPC UA servers accept only the attributes CN, O, OU, L,
+    /// ST, C and DC, one value per component.
+    /// </exception>
     /// <exception cref="GdsPushException">The renewal failed; the server keeps its previous certificate.</exception>
     public async Task<RenewalResult> RenewAsync(
         PushTarget target, CertificateProfile profile, TrustListContent trustList, CancellationToken cancellationToken = default)
@@ -136,6 +141,15 @@ public sealed partial class CertificateRenewal
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(trustList);
+        try
+        {
+            SubjectNames.ToOpcUaFormat(profile.Subject);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new ArgumentException($"The subject of the profile is invalid: {ex.Message}", nameof(profile), ex);
+        }
+
         using var activity = GdsPushDiagnostics.ActivitySource.StartActivity("OpcUaGdsPush.RenewCertificate");
         activity?.SetTag("server.address", target.EndpointUrl.Host);
         activity?.SetTag("opcua_gds_push.certificate_type", profile.CertificateType.ToString());
@@ -181,7 +195,7 @@ public sealed partial class CertificateRenewal
         await using (session.ConfigureAwait(false))
         {
             var current = await session.ReadTrustListAsync(cancellationToken).ConfigureAwait(false);
-            if (current.ContentEquals(desired))
+            if (current.Matches(desired))
             {
                 return new TrustListUpdateResult(false, desired, crlNextUpdate);
             }
@@ -278,6 +292,11 @@ public sealed partial class CertificateRenewal
         }
     }
 
+    /// <summary>
+    /// Checks on a new session that the server has the new certificate. The certificate is looked up by its
+    /// content, not by its type: some servers report the type from the key, for example RsaMin for any RSA
+    /// certificate, instead of the type the certificate was pushed with.
+    /// </summary>
     private async Task VerifyAsync(
         PushTarget target, CertificateType certificateType, X509Certificate2 expected, CancellationToken cancellationToken)
     {
@@ -285,12 +304,17 @@ public sealed partial class CertificateRenewal
         await using (session.ConfigureAwait(false))
         {
             var installed = await session.GetCertificatesAsync(cancellationToken).ConfigureAwait(false);
-            var active = installed.FirstOrDefault(c => c.CertificateType == certificateType);
-            if (active is null || !active.Certificate.Span.SequenceEqual(expected.RawData))
+            var active = installed.FirstOrDefault(c => c.Certificate.Span.SequenceEqual(expected.RawData));
+            if (active is null)
             {
                 throw new GdsPushException(
                     GdsPushErrorKind.ApplyFailed,
                     "The server did not activate the new certificate after ApplyChanges.");
+            }
+
+            if (active.CertificateType != certificateType)
+            {
+                LogCertificateTypeDiffers(_logger, target.EndpointUrl, certificateType, active.CertificateTypeId);
             }
         }
     }
@@ -333,6 +357,9 @@ public sealed partial class CertificateRenewal
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Renewed the certificate of {EndpointUrl}: thumbprint {Thumbprint}, valid until {NotAfter}.")]
     private static partial void LogRenewed(ILogger logger, Uri endpointUrl, string thumbprint, DateTime notAfter);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "{EndpointUrl} reports the new {CertificateType} certificate with the type {CertificateTypeId}.")]
+    private static partial void LogCertificateTypeDiffers(ILogger logger, Uri endpointUrl, CertificateType certificateType, string certificateTypeId);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "CancelChanges failed; the transaction ends with the session.")]
     private static partial void LogCancelFailed(ILogger logger, Exception exception);

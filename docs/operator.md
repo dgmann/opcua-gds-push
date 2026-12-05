@@ -63,7 +63,7 @@ spec:
 | `endpointUrl` | Endpoint of the server. The operator connects with SignAndEncrypt only. |
 | `applicationUri` | Must equal the ApplicationUri the server puts into its CSR. |
 | `certificate.type` | `RsaSha256`, `NistP256` or `NistP384`. |
-| `certificate.subject`, `dnsNames`, `ipAddresses` | Requested subject and SANs. The issued certificate must contain them. |
+| `certificate.subject`, `dnsNames`, `ipAddresses` | Requested subject and SANs. The issued certificate must contain them. The subject may use the attributes CN, O, OU, L, ST, C and DC, one value per RDN, without `/` or `=` in values; it is sent to the device in the slash form of OPC 10000-12. See [device compatibility](compatibility.md). |
 | `certificate.duration` | Lifetime, Go duration (`h`, `m`, `s`). Default `720h`. |
 | `certificate.renewBefore` | Renew this long before expiry. Default: one third of the duration. |
 | `issuerRef` | cert-manager issuer: `name`, `kind` (`Issuer` or `ClusterIssuer`, default `Issuer`), `group` (default `cert-manager.io`). |

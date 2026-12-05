@@ -70,6 +70,8 @@ using var result = await renewal.RenewAsync(target, profile, trustList, cancella
 2. Opens a new session, lets the server create a key pair and CSR (`regeneratePrivateKey`), has the signer sign it, validates the certificate against the profile and the OPC UA rules, calls `UpdateCertificate` and `ApplyChanges`.
 3. Opens a new session and checks that the server presents the new certificate.
 
+The subject is sent to the device in the slash form of OPC 10000-12 (`CN=Press 4/O=Example`). It may use the attributes CN, O, OU, L, ST, C and DC, one value per RDN, without `/` or `=` in values; `RenewAsync` throws an `ArgumentException` for other subjects before it connects. Device quirks are listed in [device compatibility](compatibility.md).
+
 Any error before `ApplyChanges` cancels the transaction, so the certificate on the device stays unchanged. Errors are `GdsPushException`s with a `GdsPushErrorKind`:
 
 | Kind | Meaning |

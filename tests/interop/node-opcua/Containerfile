@@ -1,0 +1,13 @@
+# node-opcua push test server for the end-to-end tests. Build from this directory:
+#   docker build -t opcua-gds-push-node-opcua:e2e -f Containerfile .
+FROM docker.io/library/node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
+COPY server.mjs ./
+
+ENV NODE_ENV=production HOME=/tmp OPCUA_PKI_ROOT=/pki
+USER 1000
+EXPOSE 4840
+ENTRYPOINT ["node", "server.mjs"]

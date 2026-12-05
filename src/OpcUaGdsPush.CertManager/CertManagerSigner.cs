@@ -136,6 +136,76 @@ public sealed partial class CertManagerSigner : ICertificateSigner, IDisposable
     internal static string FormatDuration(TimeSpan duration) =>
         string.Create(CultureInfo.InvariantCulture, $"{(long)duration.TotalHours}h{duration.Minutes}m{duration.Seconds}s");
 
+    private static readonly (X509KeyUsageFlags Flag, string Name)[] KeyUsageNames =
+    [
+        (X509KeyUsageFlags.DigitalSignature, "digital signature"),
+        (X509KeyUsageFlags.NonRepudiation, "content commitment"),
+        (X509KeyUsageFlags.KeyEncipherment, "key encipherment"),
+        (X509KeyUsageFlags.DataEncipherment, "data encipherment"),
+        (X509KeyUsageFlags.KeyAgreement, "key agreement"),
+        (X509KeyUsageFlags.KeyCertSign, "cert sign"),
+        (X509KeyUsageFlags.CrlSign, "crl sign"),
+        (X509KeyUsageFlags.EncipherOnly, "encipher only"),
+        (X509KeyUsageFlags.DecipherOnly, "decipher only"),
+    ];
+
+    private static readonly Dictionary<string, string> ExtendedKeyUsageNames = new(StringComparer.Ordinal)
+    {
+        ["1.3.6.1.5.5.7.3.1"] = "server auth",
+        ["1.3.6.1.5.5.7.3.2"] = "client auth",
+        ["1.3.6.1.5.5.7.3.3"] = "code signing",
+        ["1.3.6.1.5.5.7.3.4"] = "email protection",
+        ["1.3.6.1.5.5.7.3.8"] = "timestamping",
+        ["1.3.6.1.5.5.7.3.9"] = "ocsp signing",
+    };
+
+    /// <summary>
+    /// The usages of the CertificateRequest. cert-manager refuses a request whose usages differ from the key
+    /// usages and extended key usages the CSR asks for, so those are taken from the CSR when it has either
+    /// extension; otherwise the usages OPC UA needs for the certificate type. Some devices ask for more than OPC UA
+    /// needs, for example <c>cert sign</c>, or no extended key usages; the issuer decides what the
+    /// certificate gets, and the core checks the result.
+    /// </summary>
+    internal static List<string> Usages(CertificateType type, ReadOnlySpan<byte> csr)
+    {
+        var defaults = Usages(type);
+        CertificateRequest request;
+        try
+        {
+            request = CertificateRequest.LoadSigningRequest(
+                csr,
+                HashAlgorithmName.SHA256,
+                out _,
+                // Only read here, to mirror them in the request; nothing is signed from this object.
+                CertificateRequestLoadOptions.SkipSignatureValidation | CertificateRequestLoadOptions.UnsafeLoadCertificateExtensions);
+        }
+        catch (CryptographicException)
+        {
+            // The issuer rejects a malformed CSR with a clearer message.
+            return defaults;
+        }
+
+        var keyUsage = request.CertificateExtensions.OfType<X509KeyUsageExtension>().FirstOrDefault();
+        var extendedKeyUsage = request.CertificateExtensions.OfType<X509EnhancedKeyUsageExtension>().FirstOrDefault();
+        if (keyUsage is null && extendedKeyUsage is null)
+        {
+            return defaults;
+        }
+
+        // cert-manager compares both lists once the CSR has either extension; a missing one counts as empty.
+        var usages = keyUsage is null
+            ? []
+            : KeyUsageNames.Where(k => keyUsage.KeyUsages.HasFlag(k.Flag)).Select(k => k.Name).ToList();
+        if (extendedKeyUsage is not null)
+        {
+            usages.AddRange(extendedKeyUsage.EnhancedKeyUsages.Cast<Oid>()
+                .Select(o => ExtendedKeyUsageNames.GetValueOrDefault(o.Value ?? string.Empty))
+                .OfType<string>());
+        }
+
+        return usages;
+    }
+
     internal static List<string> Usages(CertificateType type)
     {
         List<string> usages = ["digital signature", "content commitment"];
@@ -185,7 +255,7 @@ public sealed partial class CertManagerSigner : ICertificateSigner, IDisposable
                     Group = _options.IssuerRef.Group,
                 },
                 Duration = FormatDuration(request.Profile.Lifetime),
-                Usages = Usages(request.Profile.CertificateType),
+                Usages = Usages(request.Profile.CertificateType, request.Csr.Span),
             },
         };
     }
@@ -337,14 +407,33 @@ public sealed partial class CertManagerSigner : ICertificateSigner, IDisposable
         }
         catch (HttpOperationException ex)
         {
+            // The status in the body says why, for example which admission webhook denied the request.
+            var reason = StatusMessage(ex.Response.Content) is { } message ? $": {message}" : ".";
             throw new GdsPushException(
                 GdsPushErrorKind.SignerRejected,
-                $"Failed to {operation}: the Kubernetes API answered {(int)ex.Response.StatusCode} {ex.Response.ReasonPhrase}.",
+                $"Failed to {operation}: the Kubernetes API answered {(int)ex.Response.StatusCode} {ex.Response.ReasonPhrase}{reason}",
                 ex);
         }
         catch (HttpRequestException ex)
         {
             throw new GdsPushException(GdsPushErrorKind.SignerRejected, $"Failed to {operation}: {ex.Message}", ex);
+        }
+    }
+
+    private static string? StatusMessage(string? content)
+    {
+        if (string.IsNullOrEmpty(content))
+        {
+            return null;
+        }
+
+        try
+        {
+            return KubernetesJson.Deserialize<V1Status>(content)?.Message is { Length: > 0 } message ? message : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
         }
     }
 

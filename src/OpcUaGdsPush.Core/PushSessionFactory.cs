@@ -260,7 +260,7 @@ public sealed partial class PushSessionFactory : IPushSessionFactory
                 var csr = await client.CreateSigningRequestAsync(
                     client.DefaultApplicationGroup,
                     CertificateTypes.ToNodeId(certificateType),
-                    subject,
+                    SubjectNames.ToOpcUaFormat(subject),
                     regenerateKey,
                     ByteString.From(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
                     cancellationToken).ConfigureAwait(false);

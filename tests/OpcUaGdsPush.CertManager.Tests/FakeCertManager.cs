@@ -25,6 +25,8 @@ internal sealed class FakeCertManager : DelegatingHandler
 
     public HttpStatusCode? FailCreateWith { get; set; }
 
+    public string FailCreateMessage { get; set; } = "denied";
+
     public static IKubernetes CreateClient(FakeCertManager handler) =>
         new Kubernetes(new KubernetesClientConfiguration { Host = "http://kubernetes.test" }, handler);
 
@@ -50,7 +52,14 @@ internal sealed class FakeCertManager : DelegatingHandler
         {
             if (FailCreateWith is { } status)
             {
-                return new HttpResponseMessage(status) { ReasonPhrase = status.ToString() };
+                return new HttpResponseMessage(status)
+                {
+                    ReasonPhrase = status.ToString(),
+                    Content = new StringContent(
+                        $$"""{"kind":"Status","apiVersion":"v1","status":"Failure","message":"{{FailCreateMessage}}","code":{{(int)status}}}""",
+                        System.Text.Encoding.UTF8,
+                        "application/json"),
+                };
             }
 
             var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!.AsObject();

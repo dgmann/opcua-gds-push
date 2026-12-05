@@ -69,3 +69,71 @@ spec:
     - name: opcua
       port: 4840
       targetPort: opcua
+---
+# The same device role, played by node-opcua: a push implementation that shares no code with the
+# operator's OPC UA stack. It takes the same environment variables as the .NET test server.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opcua-node-server
+  namespace: e2e
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: opcua-node-server
+  template:
+    metadata:
+      labels:
+        app: opcua-node-server
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: server
+          image: opcua-gds-push-node-opcua:e2e
+          imagePullPolicy: Never
+          env:
+            - name: OPCUA_HOST_NAME
+              value: opcua-node-server.e2e.svc
+            - name: OPCUA_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: test-server-admin
+                  key: password
+            - name: OPCUA_TRUSTED_CERTIFICATE_URLS
+              value: http://openbao.pki.svc:8200/v1/pki/ca
+            - name: OPCUA_TRUSTED_CRL_URLS
+              value: http://openbao.pki.svc:8200/v1/pki/crl
+          ports:
+            - name: opcua
+              containerPort: 4840
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: pki
+              mountPath: /pki
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: pki
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opcua-node-server
+  namespace: e2e
+spec:
+  selector:
+    app: opcua-node-server
+  ports:
+    - name: opcua
+      port: 4840
+      targetPort: opcua

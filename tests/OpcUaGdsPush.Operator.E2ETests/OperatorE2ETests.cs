@@ -11,7 +11,9 @@ namespace OpcUaGdsPush.Operator.E2ETests;
 /// <summary>
 /// Drives the installed operator through the life cycle of one OPC UA server: first issuance through
 /// cert-manager and OpenBao, metrics, a changed trust list source, manual renewal, a failover of the
-/// leader, a refused certificate, a rejected request, automatic renewal, disabling and deletion. Requires a cluster prepared by <c>tests/e2e/setup.sh</c>
+/// leader, a refused certificate, a rejected request, automatic renewal, disabling and deletion. The life
+/// cycle runs against two devices: the .NET test server and node-opcua, which shares no code with the
+/// operator's OPC UA stack. ECC certificates are tested with node-opcua. Requires a cluster prepared by <c>tests/e2e/setup.sh</c>
 /// and <c>OPCUA_GDS_PUSH_E2E=1</c>; the kubeconfig is taken from the default location.
 /// </summary>
 public sealed class OperatorE2ETests : IDisposable
@@ -33,14 +35,33 @@ public sealed class OperatorE2ETests : IDisposable
 
     private static bool Enabled => Environment.GetEnvironmentVariable("OPCUA_GDS_PUSH_E2E") == "1";
 
-    [Fact]
-    public async Task OperatorManagesTheLifeCycleOfAServer()
+    /// <summary>The devices: our test server on the operator's OPC UA stack, and node-opcua.</summary>
+    private static readonly Dictionary<string, Device> Devices = new()
+    {
+        ["dotnet"] = new(
+            "opcua-test-server",
+            "opc.tcp://opcua-test-server.e2e.svc:4840/PushTestServer",
+            "urn:localhost:opcua-gds-push:test-server",
+            "CN=OpcUaGdsPush Test Server, O=opcua-gds-push, DC=localhost"),
+        ["node-opcua"] = new(
+            "opcua-node-server",
+            "opc.tcp://opcua-node-server.e2e.svc:4840",
+            "urn:opcua-node-server.e2e.svc:opcua-gds-push:node-opcua",
+            "CN=OpcUaGdsPush node-opcua, O=opcua-gds-push"),
+    };
+
+    public static TheoryData<string> DeviceNames => [.. Devices.Keys];
+
+    [Theory]
+    [MemberData(nameof(DeviceNames))]
+    public async Task OperatorManagesTheLifeCycleOfAServer(string deviceName)
     {
         Assert.SkipUnless(Enabled, "Set OPCUA_GDS_PUSH_E2E=1 and run against a cluster prepared by tests/e2e/setup.sh.");
+        var device = Devices[deviceName];
 
         Log("First issuance");
         await ApplyAdditionalCertificatesAsync(SelfSigned("Client A"));
-        await _servers.CreateNamespacedAsync(await NewServerAsync(), Namespace, Ct);
+        await _servers.CreateNamespacedAsync(await NewServerAsync(device), Namespace, Ct);
         var server = await WaitForAsync(s => Condition(s, "Ready") == "True", TimeSpan.FromMinutes(3));
         var issued = server.Status.Certificate!;
         Assert.Equal("CN=OpcUaGdsPush E2E Root CA, O=opcua-gds-push", issued.Issuer);
@@ -65,12 +86,16 @@ public sealed class OperatorE2ETests : IDisposable
         server = await WaitForAsync(s => s.Status.Certificate?.Fingerprint != issued.Fingerprint && Condition(s, "Ready") == "True", TimeSpan.FromMinutes(3));
         var renewed = server.Status.Certificate!;
 
-        Log("Leader failover: the other replica takes over");
-        await DeleteLeaderAsync();
-        await PatchAsync(new { spec = new { renewRequest = "after-failover" } });
-        server = await WaitForAsync(s => s.Status.RenewRequest == "after-failover" && Condition(s, "Ready") == "True", TimeSpan.FromMinutes(4));
-        Assert.NotEqual(renewed.Fingerprint, server.Status.Certificate!.Fingerprint);
-        renewed = server.Status.Certificate!;
+        // The failover does not depend on the device; it runs once to save time.
+        if (deviceName == "dotnet")
+        {
+            Log("Leader failover: the other replica takes over");
+            await DeleteLeaderAsync();
+            await PatchAsync(new { spec = new { renewRequest = "after-failover" } });
+            server = await WaitForAsync(s => s.Status.RenewRequest == "after-failover" && Condition(s, "Ready") == "True", TimeSpan.FromMinutes(4));
+            Assert.NotEqual(renewed.Fingerprint, server.Status.Certificate!.Fingerprint);
+            renewed = server.Status.Certificate!;
+        }
 
         Log("Issuer without clientAuth: the certificate is refused and the device keeps its certificate");
         await PatchAsync(new { spec = new { issuerRef = new { name = "openbao-no-client-auth" } } });
@@ -132,19 +157,47 @@ public sealed class OperatorE2ETests : IDisposable
         _client?.Dispose();
     }
 
-    private async Task<V1Alpha1OpcUaServer> NewServerAsync() => new()
+    [Fact]
+    public async Task OperatorIssuesEccCertificates()
+    {
+        Assert.SkipUnless(Enabled, "Set OPCUA_GDS_PUSH_E2E=1 and run against a cluster prepared by tests/e2e/setup.sh.");
+
+        // Only node-opcua: the .NET test server has no ECC certificate. The ECDSA CA did not issue the
+        // operator's client certificate, so its CRL URL is configured.
+        var server = await NewServerAsync(Devices["node-opcua"]);
+        server.Spec.Certificate.Type = "NistP256";
+        server.Spec.IssuerRef.Name = "openbao-opcua-ecc";
+        server.Spec.TrustList = new TrustListSpec
+        {
+            CaBundleRef = new KeyReference { Name = "opcua-ca-both" },
+            CrlDistributionPoints = ["http://openbao.pki.svc:8200/v1/pki-ecc/crl"],
+        };
+        await _servers.CreateNamespacedAsync(server, Namespace, Ct);
+
+        server = await WaitForAsync(s => Condition(s, "Ready") == "True", TimeSpan.FromMinutes(3));
+        Assert.Equal("CN=OpcUaGdsPush E2E ECC Root CA, O=opcua-gds-push", server.Status.Certificate!.Issuer);
+        Assert.Equal(2, server.Status.TrustList?.TrustedCertificates);
+        Assert.NotNull(server.Status.TrustList?.CrlNextUpdate);
+    }
+
+    private sealed record Device(string Name, string EndpointUrl, string ApplicationUri, string Subject)
+    {
+        public string Host => new Uri(EndpointUrl).Host;
+    }
+
+    private async Task<V1Alpha1OpcUaServer> NewServerAsync(Device device) => new()
     {
         ApiVersion = $"{V1Alpha1OpcUaServer.Group}/v1alpha1",
         Kind = "OpcUaServer",
         Metadata = new V1ObjectMeta { Name = _name, NamespaceProperty = Namespace },
         Spec = new OpcUaServerSpec
         {
-            EndpointUrl = "opc.tcp://opcua-test-server.e2e.svc:4840/PushTestServer",
-            ApplicationUri = "urn:localhost:opcua-gds-push:test-server",
+            EndpointUrl = device.EndpointUrl,
+            ApplicationUri = device.ApplicationUri,
             Certificate = new CertificateSpec
             {
-                Subject = "CN=OpcUaGdsPush Test Server, O=opcua-gds-push, DC=localhost",
-                DnsNames = ["opcua-test-server.e2e.svc"],
+                Subject = device.Subject,
+                DnsNames = [device.Host],
             },
             IssuerRef = new IssuerRefSpec { Name = "openbao-opcua", Kind = "ClusterIssuer" },
             TrustList = new TrustListSpec
@@ -153,7 +206,7 @@ public sealed class OperatorE2ETests : IDisposable
                 AdditionalCertificatesRef = new KeyReference { Name = AdditionalCertificates },
             },
             CredentialsSecretRef = new LocalObjectReference { Name = "test-server-admin" },
-            BootstrapFingerprints = await BootstrapFingerprintsAsync(),
+            BootstrapFingerprints = await BootstrapFingerprintsAsync(device),
         },
     };
 
@@ -213,10 +266,10 @@ public sealed class OperatorE2ETests : IDisposable
             "No new leader was elected.");
     }
 
-    /// <summary>The test server prints the fingerprints of its self-signed certificates on start.</summary>
-    private async Task<IList<string>> BootstrapFingerprintsAsync()
+    /// <summary>The test servers print the fingerprints of their self-signed certificates on start.</summary>
+    private async Task<IList<string>> BootstrapFingerprintsAsync(Device device)
     {
-        var pods = await _kubernetes.CoreV1.ListNamespacedPodAsync(Namespace, labelSelector: "app=opcua-test-server", cancellationToken: Ct);
+        var pods = await _kubernetes.CoreV1.ListNamespacedPodAsync(Namespace, labelSelector: $"app={device.Name}", cancellationToken: Ct);
         var pod = Assert.Single(pods.Items, p => p.Status.Phase == "Running");
         using var stream = await _kubernetes.CoreV1.ReadNamespacedPodLogAsync(pod.Name(), Namespace, cancellationToken: Ct);
         using var reader = new StreamReader(stream);

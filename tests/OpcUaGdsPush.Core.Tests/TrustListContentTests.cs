@@ -35,6 +35,41 @@ public sealed class TrustListContentTests
     }
 
     [Fact]
+    public void ServerCopyOfATrustedCaUnderTheIssuersMatches()
+    {
+        // node-opcua files the issuer chain of UpdateCertificate under the issuers.
+        using var ca = new LocalTestSigner();
+        var crl = ca.CreateCrl();
+        var desired = new TrustListBuilder().AddTrustedCertificateAuthority(ca.Certificate, crl).Build();
+        var onServer = new TrustListContent(desired.TrustedCertificates, desired.TrustedCrls, [ca.Certificate.RawData], desired.TrustedCrls);
+
+        Assert.False(onServer.ContentEquals(desired));
+        Assert.True(onServer.Matches(desired));
+    }
+
+    [Fact]
+    public void UnknownIssuerOnTheServerDoesNotMatch()
+    {
+        using var ca = new LocalTestSigner();
+        using var other = new LocalTestSigner(new LocalTestSignerOptions { CaSubject = "CN=Other CA" });
+        var desired = new TrustListBuilder().AddTrustedCertificateAuthority(ca.Certificate, ca.CreateCrl()).Build();
+        var onServer = new TrustListContent(desired.TrustedCertificates, desired.TrustedCrls, [other.Certificate.RawData], []);
+
+        Assert.False(onServer.Matches(desired));
+    }
+
+    [Fact]
+    public void MissingTrustedEntryDoesNotMatchEvenWhenItIsAnIssuer()
+    {
+        using var ca = new LocalTestSigner();
+        var crl = ca.CreateCrl();
+        var desired = new TrustListBuilder().AddTrustedCertificateAuthority(ca.Certificate, crl).Build();
+        var onServer = new TrustListContent([], [], [ca.Certificate.RawData], [crl.RawData]);
+
+        Assert.False(onServer.Matches(desired));
+    }
+
+    [Fact]
     public void DifferentCrlMakesTheContentDifferent()
     {
         using var ca = new LocalTestSigner();

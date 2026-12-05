@@ -125,6 +125,21 @@ public sealed class OpcUaServerReconcilerTests
     }
 
     [Fact]
+    public async Task SubjectThatCannotBeRequestedIsAConfigurationError()
+    {
+        await using var fixture = await Fixture.StartAsync();
+        var server = fixture.Resource();
+        server.Spec.Certificate.Subject = "CN=Press 4, E=admin@example.test";
+
+        var outcome = await fixture.Reconciler.ReconcileAsync(server, Ct);
+
+        var ready = AssertCondition(outcome.Status, OpcUaServerReconciler.ConditionReady, "False");
+        Assert.Equal("InvalidConfiguration", ready.Reason);
+        Assert.Contains("subject", ready.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(outcome.Status.Certificate);
+    }
+
+    [Fact]
     public async Task RejectedLoginBacksOffExponentially()
     {
         await using var fixture = await Fixture.StartAsync();
