@@ -9,7 +9,7 @@ Certificate management for OPC UA servers in the GDS push model (OPC 10000-12), 
 | `OpcUaGdsPush.CertManager` | NuGet package | Signer that issues certificates through cert-manager `CertificateRequest` resources. |
 | `OpcUaGdsPush.Operator` | Container image, Helm chart | Kubernetes operator that manages OPC UA servers declaratively on top of the core library and the cert-manager signer. |
 
-Status: under development. The core library is functional: push sessions, the two-transaction renewal workflow, certificate validation, renewal policy, trust list and CRL retrieval, tested against an in-process OPC UA server. The cert-manager signer and the operator are not implemented yet. See [docs/spec.md](docs/spec.md) for the specification and [docs/adr](docs/adr) for decisions.
+Status: under development. The core library is functional: push sessions, the two-transaction renewal workflow, certificate validation, renewal policy, trust list and CRL retrieval, tested against an in-process OPC UA server. The cert-manager signer is functional and tested against cert-manager in kind. The operator reconciles `OpcUaServer` resources (CRD in [deploy/crds](deploy/crds), example in [deploy/examples](deploy/examples)); image and Helm chart are not published yet. See [docs/spec.md](docs/spec.md) for the specification and [docs/adr](docs/adr) for decisions.
 
 ## Development
 

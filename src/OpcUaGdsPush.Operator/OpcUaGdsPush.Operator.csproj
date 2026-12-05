@@ -3,6 +3,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <MinVerTagPrefix>operator-v</MinVerTagPrefix>
+    <!-- The operator is an application, not a library; "Operator" in the namespace does not affect consumers. -->
+    <NoWarn>$(NoWarn);CA1716</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -12,6 +14,11 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="KubeOps.Operator" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpcUaGdsPush.Operator.Tests" />
   </ItemGroup>
 
 </Project>

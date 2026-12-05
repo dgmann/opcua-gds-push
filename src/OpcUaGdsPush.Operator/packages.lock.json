@@ -2,6 +2,18 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
+      "KubeOps.Operator": {
+        "type": "Direct",
+        "requested": "[15.0.0, )",
+        "resolved": "15.0.0",
+        "contentHash": "pWAvZIivoKPCmfdpVoKCJ38MFLaNyhO5cUmlC/V9mPpZNnxvsnMoqDwG6IflqlJ72331kTGGwm7fSjD8QjGZTg==",
+        "dependencies": {
+          "KubeOps.Abstractions": "15.0.0",
+          "KubeOps.KubernetesClient": "15.0.0",
+          "KubeOps.Transpiler": "15.0.0",
+          "Microsoft.Extensions.Hosting": "10.0.15"
+        }
+      },
       "Microsoft.Extensions.Hosting": {
         "type": "Direct",
         "requested": "[11.0.0, )",
@@ -48,6 +60,25 @@
         "resolved": "8.3.2",
         "contentHash": "q0Xzg9nmBd1Y0fTn/EEG84dWqd02EogojtdBh/MUmtHhwIJBMJk3jo+4MRDCdLfi6lVDXD8UZBA0QkBH3FUh8A=="
       },
+      "KubeOps.Abstractions": {
+        "type": "Transitive",
+        "resolved": "15.0.0",
+        "contentHash": "6GvyieZJgwWe1CzQnrEMILn64gCtROj4pvvn5FcDwdCRAAFtycWsqRKaR9vkTvCGVDuTtsfhVl+XTxnnTgmezQ==",
+        "dependencies": {
+          "KubernetesClient": "21.0.41",
+          "Microsoft.Extensions.Hosting.Abstractions": "10.0.15",
+          "ZiggyCreatures.FusionCache": "2.10.0"
+        }
+      },
+      "KubeOps.KubernetesClient": {
+        "type": "Transitive",
+        "resolved": "15.0.0",
+        "contentHash": "SIiU1OfO1HJHLkEauG1jPMiqZqHU6W4eJH1BVNs1P6wKVsQl+uzGzJlW7YMae0IJ16xfebr2SHkVbbIQcSpjtw==",
+        "dependencies": {
+          "KubeOps.Abstractions": "15.0.0",
+          "KubeOps.Transpiler": "15.0.0"
+        }
+      },
       "Microsoft.Bcl.TimeProvider": {
         "type": "Transitive",
         "resolved": "11.0.0",
@@ -61,6 +92,26 @@
           "Microsoft.Extensions.Configuration": "10.0.15",
           "Microsoft.Extensions.Hosting.Abstractions": "10.0.15",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "10.0.15"
+        }
+      },
+      "Microsoft.Extensions.Caching.Abstractions": {
+        "type": "Transitive",
+        "resolved": "10.0.14",
+        "contentHash": "enSfqeENnSjGH3YAYKsCtsa5ob0HNiwF2nwJiC2yhilNXTlD/0prxrgPkWjoAp9svJcu04AiEIKtdh/A54P2fA==",
+        "dependencies": {
+          "Microsoft.Extensions.Primitives": "10.0.14"
+        }
+      },
+      "Microsoft.Extensions.Caching.Memory": {
+        "type": "Transitive",
+        "resolved": "10.0.14",
+        "contentHash": "AxK3kyD6sWNpYKf+66huE7wHHjgKHONlD1dUaD/CxjZVBLEpH5N4jaqgszTcZvaM9/XVeXF28K3E0wsTyTA4Xg==",
+        "dependencies": {
+          "Microsoft.Extensions.Caching.Abstractions": "10.0.14",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.14",
+          "Microsoft.Extensions.Logging.Abstractions": "10.0.14",
+          "Microsoft.Extensions.Options": "10.0.14",
+          "Microsoft.Extensions.Primitives": "10.0.14"
         }
       },
       "Microsoft.Extensions.Compliance.Abstractions": {
@@ -571,6 +622,11 @@
         "resolved": "11.0.0",
         "contentHash": "F3biHUDT5JWIKhEcZrRjKuYy7XGZOe3GOU2N6rSOQeZBx+Ko/PY7K+VaC3BwD+ofQ9k0MXIhEB7uqJSRkZAkQQ=="
       },
+      "System.Reflection.MetadataLoadContext": {
+        "type": "Transitive",
+        "resolved": "10.0.15",
+        "contentHash": "BmEkRBijFmPeMP9xuJIUcRaTjCB8UXLdWeivMLTDZd1HS6DKGynBJJNPrlAeIboz8UFD4uhzzq3z5Xwy3v1XuA=="
+      },
       "System.Text.Encodings.Web": {
         "type": "Transitive",
         "resolved": "11.0.0",
@@ -600,6 +656,14 @@
         "resolved": "18.1.0",
         "contentHash": "5K+9KFg2TdTl7VXv88Qzi/0lqK6JFoNP3lRuImPYGRV7K/QYklDyTrj4+A+KAki1JsQi6qKY+hDyY7d6WRqjrw=="
       },
+      "ZiggyCreatures.FusionCache": {
+        "type": "Transitive",
+        "resolved": "2.10.0",
+        "contentHash": "XOfQsMwv1ftga+m9PoF1tJ7/rzjaFWL1jV0t0iX30LGF+y2jhg7j4FA1Hz211x7CXC0KZpU6RfajxVjUYxqFbg==",
+        "dependencies": {
+          "Microsoft.Extensions.Caching.Memory": "10.0.14"
+        }
+      },
       "opcuagdspush.certmanager": {
         "type": "Project",
         "dependencies": {
@@ -616,6 +680,16 @@
           "OPCFoundation.NetStandard.Opc.Ua.Client": "[2.0.3, )",
           "OPCFoundation.NetStandard.Opc.Ua.Configuration": "[2.0.3, )",
           "OPCFoundation.NetStandard.Opc.Ua.Gds.Client": "[2.0.3, )"
+        }
+      },
+      "KubeOps.Transpiler": {
+        "type": "CentralTransitive",
+        "requested": "[15.0.0, )",
+        "resolved": "15.0.0",
+        "contentHash": "5DOdwYytJ/hQ3ZFza7hf3PYBWu/uuqbgP6J/Q5XOS2Djp0RR1ZEt+O6hQf9LBo8CBJc6EQV27QLUee6R73VQ3w==",
+        "dependencies": {
+          "KubeOps.Abstractions": "15.0.0",
+          "System.Reflection.MetadataLoadContext": "10.0.15"
         }
       },
       "KubernetesClient": {

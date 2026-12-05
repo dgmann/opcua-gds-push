@@ -51,7 +51,7 @@ Signing is an abstraction of the core. The cert-manager signer is a separate pac
 15. As an operator of a cluster, I want to see in the resource status which certificate is active (serial number, validity, issuer), when the last push succeeded and why an attempt failed, so that I can find errors without access to the device.
 16. As an operator of a cluster, I want metrics on remaining lifetime, push success and errors per server, so that an alert fires before a certificate expires.
 17. As an operator of a cluster, I want Kubernetes events for each step (CSR, signing, update, ApplyChanges), so that the process can be traced.
-18. As an operator of a cluster, I want to trigger a push manually (for example with an annotation), so that I don't have to wait for the next renewal after replacing a device.
+18. As an operator of a cluster, I want to trigger a push manually (by setting `spec.renewRequest` to a new value), so that I don't have to wait for the next renewal after replacing a device.
 19. As an operator of a cluster, I want to install the operator with a Helm chart and a published container image, so that deployment is reproducible.
 
 ### Certificates
@@ -149,10 +149,14 @@ An issuer is suitable when it:
 **Operator**
 - Own CRD for OPC UA servers (namespaced) with endpoint URL, ApplicationUri, certificate type, subject, DNS names and IPs, issuer reference (cert-manager `Issuer`/`ClusterIssuer`), duration, renewal point, additional trust list entries, reference to the credentials Secret and a switch to disable it.
 - Status: active certificate (serial number, `notBefore`/`notAfter`, fingerprint), time of the last successful `ApplyChanges`, trust list state (CRL `nextUpdate`) and conditions (`Ready`, `CertificateIssued`, `TrustListCurrent`, `Reachable`).
-- Implemented in .NET (KubeOps or the official Kubernetes client with its own reconcile loop) so that operator and OPC UA stack run in one process.
+- The CRD is `OpcUaServer` in the group `opcuagdspush.dgmann.github.io`, version `v1alpha1`. Its schema is generated from the C# entity and checked in under `deploy/crds`; a test fails when they differ. The CA bundle for trust list and server validation comes from a ConfigMap or Secret (for example a trust-manager bundle); additional trusted certificates from a second one.
+- Reconcile: load CA bundle, CRLs and credentials → evaluate the renewal policy (expiry, renewal point from `renewBefore`, CRL `nextUpdate`, changed profile hash, new `spec.renewRequest`) → renew with the two-transaction workflow, or only update the trust list when its content changed → write status, conditions and events → requeue at the next evaluation time (at least one minute, at most 12 hours).
+- Errors: a missing or invalid referenced object is reported as `InvalidConfiguration` and retried after five minutes. Typed core errors set the matching condition (`Reachable` for connection, login and server trust, `TrustListCurrent` for CRL and size problems, otherwise `CertificateIssued`) and are retried with exponential backoff from one minute up to one hour.
+- No finalizer: CertificateRequests are owned by the resource and garbage-collected with it, and the device certificate expires on its own.
+- Implemented in .NET with KubeOps so that operator and OPC UA stack run in one process. Reconciliation runs per resource, never twice in parallel, with leader election.
 - Exports the core's metrics in Prometheus format.
 - SecurityAdmin credentials per server live in a Kubernetes Secret (SOPS-encrypted in the GitOps repository) that the resource references.
-- The operator's own client certificate is a cert-manager `Certificate` with the operator's ApplicationUri. The operator loads it from the Secret through its own certificate store provider and picks up renewals without a restart.
+- The operator's own client certificate is a cert-manager `Certificate` with the operator's ApplicationUri. The operator reads the `kubernetes.io/tls` Secret for every push session and picks up renewals without a restart.
 - Server certificates are checked against the configured CA on connect. During bootstrap, a fingerprint stored in the resource is accepted instead.
 
 **Licensing and publication**

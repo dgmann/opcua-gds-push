@@ -1,0 +1,40 @@
+# An OPC UA server managed by the operator. Apply the CRD from deploy/crds first.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: press4-admin
+  namespace: plant
+type: Opaque
+stringData:
+  # A user mapped to the SecurityAdmin role on the device. Keep this Secret encrypted in Git (for example with SOPS).
+  username: admin
+  password: change-me
+---
+apiVersion: opcuagdspush.dgmann.github.io/v1alpha1
+kind: OpcUaServer
+metadata:
+  name: press4
+  namespace: plant
+spec:
+  endpointUrl: opc.tcp://press4.example.test:4840
+  applicationUri: urn:press4.example.test:vendor:press
+  certificate:
+    type: RsaSha256
+    subject: CN=Press 4, O=Example
+    dnsNames: [press4.example.test]
+    duration: 720h
+    renewBefore: 240h
+  issuerRef:
+    name: opcua-ca
+    kind: ClusterIssuer
+  trustList:
+    # PEM bundle of the issuer's CA certificates, for example distributed by trust-manager.
+    caBundleRef:
+      kind: ConfigMap
+      name: opcua-ca
+      key: ca.crt
+  credentialsSecretRef:
+    name: press4-admin
+  # Fingerprint of the device's self-signed certificate, accepted until it has one from the issuer.
+  bootstrapFingerprints:
+    - 3F:2A:9C:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC

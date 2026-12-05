@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>Tests the operator's reconciler against the in-process test server and checks the generated CRD.</Description>
+    <NoWarn>$(NoWarn);CA1716</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="KubeOps.Transpiler" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpcUaGdsPush.TestServer\OpcUaGdsPush.TestServer.csproj" />
+    <ProjectReference Include="..\..\src\OpcUaGdsPush.Operator\OpcUaGdsPush.Operator.csproj" />
+    <ProjectReference Include="..\..\src\OpcUaGdsPush.Testing\OpcUaGdsPush.Testing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\OpcUaGdsPush.Core.IntegrationTests\PushTestEnvironment.cs" Link="PushTestEnvironment.cs" />
+  </ItemGroup>
+
+</Project>
