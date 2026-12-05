@@ -43,37 +43,51 @@ spec:
             properties:
               applicationUri:
                 description: ApplicationUri of the server. It must match the URI the server puts into its CSR.
+                pattern: ^[A-Za-z][A-Za-z0-9+.-]*:.+
                 type: string
               bootstrapFingerprints:
                 description: SHA-256 fingerprints of server certificates accepted before the server has a certificate from the issuer (bootstrap). Hex, with or without colons.
                 items:
+                  maxLength: 95
                   type: string
+                maxItems: 16
                 type: array
+                x-kubernetes-validations:
+                - message: 'Fingerprints are SHA-256 hashes: 64 hex digits, optionally separated by colons.'
+                  rule: self.all(f, f.matches('^([0-9A-Fa-f]{2}:?){31}[0-9A-Fa-f]{2}$'))
               certificate:
                 description: The application certificate to issue.
                 properties:
                   dnsNames:
                     description: DNS names the certificate must contain.
                     items:
+                      maxLength: 253
                       type: string
+                    maxItems: 32
                     type: array
                   duration:
                     description: 'Lifetime of the certificate as a Go duration, for example 720h. Default: 720h.'
                     nullable: true
-                    pattern: ^([0-9]+h)?([0-9]+m)?([0-9]+s)?$
+                    pattern: ^([0-9]+h([0-9]+m)?([0-9]+s)?|[0-9]+m([0-9]+s)?|[0-9]+s)$
                     type: string
                   ipAddresses:
                     description: IP addresses the certificate must contain.
                     items:
+                      maxLength: 45
                       type: string
+                    maxItems: 32
                     type: array
+                    x-kubernetes-validations:
+                    - message: ipAddresses must contain IPv4 or IPv6 addresses.
+                      rule: self.all(a, isIP(a))
                   renewBefore:
                     description: 'How long before expiry the certificate is renewed, as a Go duration. Default: one third of the duration.'
                     nullable: true
-                    pattern: ^([0-9]+h)?([0-9]+m)?([0-9]+s)?$
+                    pattern: ^([0-9]+h([0-9]+m)?([0-9]+s)?|[0-9]+m([0-9]+s)?|[0-9]+s)$
                     type: string
                   subject:
                     description: Subject distinguished name, for example 'CN=Press 4, O=Example'.
+                    pattern: \S
                     type: string
                   type:
                     description: Certificate type.
@@ -85,10 +99,18 @@ spec:
                 required:
                 - subject
                 type: object
+                x-kubernetes-validations:
+                - fieldPath: .duration
+                  message: duration must be greater than zero.
+                  rule: "!has(self.duration) || duration(self.duration) > duration('0s')"
+                - fieldPath: .renewBefore
+                  message: renewBefore must be greater than zero and shorter than the duration.
+                  rule: "!has(self.renewBefore) || (duration(self.renewBefore) > duration('0s') && duration(self.renewBefore) < duration(has(self.duration) ? self.duration : '720h'))"
               credentialsSecretRef:
                 description: Secret in the same namespace with the keys 'username' and 'password' of a user mapped to the SecurityAdmin role.
                 properties:
                   name:
+                    pattern: \S
                     type: string
                 required:
                 - name
@@ -110,6 +132,7 @@ spec:
                     description: 'Issuer, ClusterIssuer or the kind of an external issuer. Default: Issuer.'
                     type: string
                   name:
+                    pattern: \S
                     type: string
                 required:
                 - name
@@ -135,6 +158,7 @@ spec:
                         - Secret
                         type: string
                       name:
+                        pattern: \S
                         type: string
                     required:
                     - name
@@ -152,6 +176,7 @@ spec:
                         - Secret
                         type: string
                       name:
+                        pattern: \S
                         type: string
                     required:
                     - name
@@ -159,8 +184,13 @@ spec:
                   crlDistributionPoints:
                     description: "HTTP URLs where the CAs publish their CRLs. Needed only for CAs that did not issue the operator's client certificate: for those, the URL is taken from the issued certificates."
                     items:
+                      maxLength: 2048
                       type: string
+                    maxItems: 16
                     type: array
+                    x-kubernetes-validations:
+                    - message: crlDistributionPoints must be HTTP or HTTPS URLs.
+                      rule: self.all(u, u.startsWith('http://') || u.startsWith('https://'))
                   crls:
                     description: 'Fetch the CRLs of the CAs and push them. Disable only for issuers without CRL, such as the cert-manager CA issuer in tests. Default: true.'
                     type: boolean

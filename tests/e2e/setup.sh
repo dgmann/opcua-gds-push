@@ -77,7 +77,7 @@ helm upgrade --install opcua-gds-push deploy/helm/opcua-gds-push \
   --namespace opcua-gds-push --create-namespace \
   --set image.repository=docker.io/dgmann/opcua-gds-push-operator --set image.tag=e2e --set image.pullPolicy=Never \
   --set clientCertificate.issuerRef.name=openbao-opcua \
-  --set logLevel=Debug \
+  --set logLevel=Debug --set replicas=2 \
   --wait --timeout 5m
 kubectl -n opcua-gds-push wait certificate --all --for=condition=Ready --timeout=120s
 echo "--- Ready"

@@ -4,7 +4,7 @@ The operator manages OPC UA servers declared as `OpcUaServer` resources. For eac
 
 ## Prerequisites
 
-- A Kubernetes cluster with [cert-manager](https://cert-manager.io). The end-to-end tests run against the Kubernetes version of the current kind release.
+- A Kubernetes cluster with [cert-manager](https://cert-manager.io), Kubernetes 1.31 or later for the validation rules of the CRD. The end-to-end tests run against the Kubernetes version of the current kind release.
 - An issuer that fulfils the issuer contract in the [specification](spec.md#implementation-decisions). In short: private CA, URI and DNS SANs from the CSR, OPC UA key usages and both extended key usages, and a CRL distribution point in the issued certificates that serves a current CRL over HTTP. The cert-manager Vault issuer with OpenBao or Vault PKI, and step-ca, fulfil it. The plain cert-manager `CA` issuer has no CRL and is only good for tests.
 - ECC certificates need an ECDSA CA, RSA certificates an RSA CA: use one issuer per key family.
 - The CA certificates as a PEM bundle in a ConfigMap or Secret in each namespace with `OpcUaServer` resources, for example distributed with [trust-manager](https://cert-manager.io/docs/trust/trust-manager/).
@@ -101,6 +101,10 @@ plant       press4   opc.tcp://press4.example.test:4840   True    Ready    2027-
 
 The operator checks a healthy server again at the next renewal point or CRL refresh, at least every 12 hours. Configuration errors are retried after five minutes, other errors with exponential backoff from one minute up to one hour; a change to the resource triggers an immediate retry.
 
+Changes of the referenced Secrets and ConfigMaps, such as a new CA in the bundle or new credentials, are picked up within about a minute: the operator reads their metadata periodically and reconciles the servers that refer to a changed object. It reads only the objects it is told about, with the `get` permission it already has; a watch would need `list` on Secrets, which allows reading all of them. With many distinct objects the check is limited to `referenceCheck.requestsPerSecond` (default 5), so a round takes longer instead of loading the API server: 1000 per-device credential Secrets are checked about every 3½ minutes. Objects shared by many servers, such as one CA bundle, are read once per round.
+
+The API server rejects invalid resources when they are applied: durations that are not Go durations or where `renewBefore` is not shorter than `duration`, fingerprints that are not SHA-256, IP addresses, CRL URLs that are not HTTP(S).
+
 ## Troubleshooting
 
 | Reason | What to check |
@@ -119,7 +123,7 @@ The operator logs at `Information` by default; set `logLevel=Debug` in the chart
 
 ## Metrics
 
-`/metrics` on port 8080 serves Prometheus metrics: the core's renewal counters and duration histogram, .NET runtime metrics, and per server (labels `namespace`, `name`):
+`/metrics` on port 8080 serves Prometheus metrics: the core's renewal counters and duration histogram, .NET runtime metrics, and per server (labels `namespace`, `name`). With more than one replica, only the leader reports per-server metrics; scrape every pod, as the ServiceMonitor of the chart does:
 
 | Metric | Meaning |
 |---|---|

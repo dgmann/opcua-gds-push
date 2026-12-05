@@ -7,6 +7,7 @@ using KubeOps.Abstractions.Reconciliation;
 using KubeOps.Abstractions.Reconciliation.Controller;
 using KubeOps.KubernetesClient;
 using OpcUaGdsPush.Operator.Entities;
+using OpcUaGdsPush.Operator.Kubernetes;
 using OpcUaGdsPush.Operator.Reconciliation;
 
 namespace OpcUaGdsPush.Operator.Controllers;
@@ -22,11 +23,21 @@ internal sealed class OpcUaServerController(
     OpcUaServerReconciler reconciler,
     IKubernetesClient client,
     EventPublisher publishEvent,
-    OperatorMetrics metrics) : IEntityController<V1Alpha1OpcUaServer>
+    OperatorMetrics metrics,
+    ReferenceIndex references) : IEntityController<V1Alpha1OpcUaServer>
 {
     public async Task<ReconciliationResult<V1Alpha1OpcUaServer>> ReconcileAsync(
         V1Alpha1OpcUaServer entity, CancellationToken cancellationToken)
     {
+        if (entity.Spec.Disabled)
+        {
+            references.Remove(entity.Namespace(), entity.Name());
+        }
+        else
+        {
+            references.Update(entity);
+        }
+
         var outcome = await reconciler.ReconcileAsync(entity, cancellationToken).ConfigureAwait(false);
         entity.Status = outcome.Status;
         RecordMetrics(entity, outcome);
@@ -54,6 +65,7 @@ internal sealed class OpcUaServerController(
     public Task<ReconciliationResult<V1Alpha1OpcUaServer>> DeletedAsync(V1Alpha1OpcUaServer entity, CancellationToken cancellationToken)
     {
         metrics.Remove(entity.Namespace(), entity.Name());
+        references.Remove(entity.Namespace(), entity.Name());
         return Task.FromResult(ReconciliationResult<V1Alpha1OpcUaServer>.Success(entity));
     }
 

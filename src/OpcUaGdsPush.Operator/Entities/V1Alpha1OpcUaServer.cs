@@ -31,6 +31,7 @@ public sealed class OpcUaServerSpec
 
     [Required]
     [Description("ApplicationUri of the server. It must match the URI the server puts into its CSR.")]
+    [Pattern("^[A-Za-z][A-Za-z0-9+.-]*:.+")]
     [JsonPropertyName("applicationUri")]
     public string ApplicationUri { get; set; } = string.Empty;
 
@@ -55,6 +56,8 @@ public sealed class OpcUaServerSpec
     public LocalObjectReference CredentialsSecretRef { get; set; } = new();
 
     [Description("SHA-256 fingerprints of server certificates accepted before the server has a certificate from the issuer (bootstrap). Hex, with or without colons.")]
+    [Items(maxItems: 16)]
+    [ValidationRule("self.all(f, f.matches('^([0-9A-Fa-f]{2}:?){31}[0-9A-Fa-f]{2}$'))", message: "Fingerprints are SHA-256 hashes: 64 hex digits, optionally separated by colons.")]
     [JsonPropertyName("bootstrapFingerprints")]
     public IList<string> BootstrapFingerprints { get; set; } = [];
 
@@ -68,6 +71,11 @@ public sealed class OpcUaServerSpec
 }
 
 /// <summary>The certificate to issue.</summary>
+[ValidationRule("!has(self.duration) || duration(self.duration) > duration('0s')", fieldPath: ".duration", message: "duration must be greater than zero.")]
+[ValidationRule(
+    "!has(self.renewBefore) || (duration(self.renewBefore) > duration('0s') && duration(self.renewBefore) < duration(has(self.duration) ? self.duration : '720h'))",
+    fieldPath: ".renewBefore",
+    message: "renewBefore must be greater than zero and shorter than the duration.")]
 public sealed class CertificateSpec
 {
     [Description("Certificate type.")]
@@ -77,24 +85,28 @@ public sealed class CertificateSpec
 
     [Required]
     [Description("Subject distinguished name, for example 'CN=Press 4, O=Example'.")]
+    [Pattern("\\S")]
     [JsonPropertyName("subject")]
     public string Subject { get; set; } = string.Empty;
 
     [Description("DNS names the certificate must contain.")]
+    [Items(maxItems: 32)]
     [JsonPropertyName("dnsNames")]
     public IList<string> DnsNames { get; set; } = [];
 
     [Description("IP addresses the certificate must contain.")]
+    [Items(maxItems: 32)]
+    [ValidationRule("self.all(a, isIP(a))", message: "ipAddresses must contain IPv4 or IPv6 addresses.")]
     [JsonPropertyName("ipAddresses")]
     public IList<string> IpAddresses { get; set; } = [];
 
     [Description("Lifetime of the certificate as a Go duration, for example 720h. Default: 720h.")]
-    [Pattern("^([0-9]+h)?([0-9]+m)?([0-9]+s)?$")]
+    [Pattern("^([0-9]+h([0-9]+m)?([0-9]+s)?|[0-9]+m([0-9]+s)?|[0-9]+s)$")]
     [JsonPropertyName("duration")]
     public string? Duration { get; set; }
 
     [Description("How long before expiry the certificate is renewed, as a Go duration. Default: one third of the duration.")]
-    [Pattern("^([0-9]+h)?([0-9]+m)?([0-9]+s)?$")]
+    [Pattern("^([0-9]+h([0-9]+m)?([0-9]+s)?|[0-9]+m([0-9]+s)?|[0-9]+s)$")]
     [JsonPropertyName("renewBefore")]
     public string? RenewBefore { get; set; }
 }
@@ -103,6 +115,7 @@ public sealed class CertificateSpec
 public sealed class IssuerRefSpec
 {
     [Required]
+    [Pattern("\\S")]
     [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
 
@@ -128,6 +141,8 @@ public sealed class TrustListSpec
     public KeyReference? AdditionalCertificatesRef { get; set; }
 
     [Description("HTTP URLs where the CAs publish their CRLs. Needed only for CAs that did not issue the operator's client certificate: for those, the URL is taken from the issued certificates.")]
+    [Items(maxItems: 16)]
+    [ValidationRule("self.all(u, u.startsWith('http://') || u.startsWith('https://'))", message: "crlDistributionPoints must be HTTP or HTTPS URLs.")]
     [JsonPropertyName("crlDistributionPoints")]
     public IList<string> CrlDistributionPoints { get; set; } = [];
 
@@ -145,6 +160,7 @@ public sealed class KeyReference
     public string Kind { get; set; } = "ConfigMap";
 
     [Required]
+    [Pattern("\\S")]
     [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
 
@@ -157,6 +173,7 @@ public sealed class KeyReference
 public sealed class LocalObjectReference
 {
     [Required]
+    [Pattern("\\S")]
     [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
 }

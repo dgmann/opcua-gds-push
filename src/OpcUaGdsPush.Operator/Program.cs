@@ -23,6 +23,8 @@ builder.Services.AddSingleton<ISignerFactory, CertManagerSignerFactory>();
 builder.Services.AddSingleton<IClusterResources, ClusterResources>();
 builder.Services.AddSingleton<OpcUaServerReconciler>();
 builder.Services.AddSingleton<OperatorMetrics>();
+builder.Services.AddSingleton<ReferenceIndex>();
+builder.Services.AddHostedService<ReferenceWatcher>();
 
 builder.Services.AddHealthChecks();
 builder.Services.AddOpenTelemetry().WithMetrics(metrics => metrics

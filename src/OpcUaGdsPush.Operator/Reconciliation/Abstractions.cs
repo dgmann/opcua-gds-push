@@ -44,4 +44,13 @@ internal sealed class OperatorOptions
 
     /// <summary>Longest time between two checks of a healthy server.</summary>
     public TimeSpan MaxRequeueInterval { get; set; } = TimeSpan.FromHours(12);
+
+    /// <summary>
+    /// How often the referenced Secrets and ConfigMaps are checked for changes; zero turns the check off.
+    /// A round takes longer when <see cref="ReferenceChecksPerSecond"/> limits it.
+    /// </summary>
+    public TimeSpan ReferenceCheckInterval { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>Upper limit of API requests per second for the reference check.</summary>
+    public double ReferenceChecksPerSecond { get; set; } = 5;
 }

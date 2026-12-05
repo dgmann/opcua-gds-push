@@ -33,6 +33,13 @@ clientCertificate:
 # Completed CertificateRequests kept per OpcUaServer.
 keepCertificateRequests: 3
 
+# Changes of the Secrets and ConfigMaps that OpcUaServers refer to (credentials, CA bundles) are found
+# by reading their metadata periodically. Each distinct object costs one request per round; the rate
+# limit lengthens the round when there are many objects. An interval of 0 turns the check off.
+referenceCheck:
+  intervalSeconds: 60
+  requestsPerSecond: 5
+
 logLevel: Information
 
 serviceAccount:

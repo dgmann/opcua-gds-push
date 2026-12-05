@@ -13,7 +13,7 @@ using OpcUaGdsPush.Operator.Reconciliation;
 namespace OpcUaGdsPush.Operator.Kubernetes;
 
 /// <summary>Reads Secrets and ConfigMaps through the Kubernetes API.</summary>
-internal sealed class ClusterResources(IKubernetes kubernetes) : IClusterResources
+internal sealed class ClusterResources(IKubernetes kubernetes, ReferenceIndex references) : IClusterResources
 {
     public async Task<byte[]?> GetValueAsync(string kind, string @namespace, string name, string key, CancellationToken cancellationToken)
     {
@@ -22,10 +22,12 @@ internal sealed class ClusterResources(IKubernetes kubernetes) : IClusterResourc
             if (kind == "Secret")
             {
                 var secret = await kubernetes.CoreV1.ReadNamespacedSecretAsync(name, @namespace, cancellationToken: cancellationToken).ConfigureAwait(false);
+                references.Observe(kind, @namespace, name, secret.ResourceVersion());
                 return secret.Data?.TryGetValue(key, out var value) == true ? value : null;
             }
 
             var configMap = await kubernetes.CoreV1.ReadNamespacedConfigMapAsync(name, @namespace, cancellationToken: cancellationToken).ConfigureAwait(false);
+            references.Observe(kind, @namespace, name, configMap.ResourceVersion());
             if (configMap.Data?.TryGetValue(key, out var text) == true)
             {
                 return Encoding.UTF8.GetBytes(text);
@@ -35,6 +37,7 @@ internal sealed class ClusterResources(IKubernetes kubernetes) : IClusterResourc
         }
         catch (HttpOperationException ex) when (ex.Response.StatusCode == HttpStatusCode.NotFound)
         {
+            references.Observe(kind, @namespace, name, null);
             return null;
         }
     }

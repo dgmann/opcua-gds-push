@@ -48,6 +48,10 @@ spec:
               value: {{ .Values.clientCertificate.applicationName | quote }}
             - name: Operator__KeepCertificateRequests
               value: {{ .Values.keepCertificateRequests | quote }}
+            - name: Operator__ReferenceCheckInterval
+              value: {{ include "opcua-gds-push.timespan" (int .Values.referenceCheck.intervalSeconds) | quote }}
+            - name: Operator__ReferenceChecksPerSecond
+              value: {{ .Values.referenceCheck.requestsPerSecond | quote }}
             # The per-session client PKI holds the client key; keep it in memory.
             - name: Operator__WorkingDirectory
               value: /var/run/opcua-gds-push
