@@ -1,0 +1,63 @@
+name: e2e
+
+# Installs the operator with its Helm chart in kind and drives an OPC UA test server through the
+# certificate life cycle, with cert-manager and OpenBao as PKI.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CERT_MANAGER_VERSION: v1.21.3
+
+jobs:
+  operator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # MinVer derives versions from tags
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: azure/setup-helm@v5
+
+      - uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: opcua-gds-push
+
+      - name: Build images
+        run: tests/e2e/build-images.sh
+
+      - name: Prepare cluster
+        run: tests/e2e/setup.sh opcua-gds-push
+
+      - name: Test
+        env:
+          OPCUA_GDS_PUSH_E2E: "1"
+        run: dotnet test --project tests/OpcUaGdsPush.Operator.E2ETests/OpcUaGdsPush.Operator.E2ETests.csproj
+
+      - name: Show state on failure
+        if: failure()
+        run: |
+          kubectl get opcuaservers,certificaterequests -A -o wide || true
+          kubectl get events -n e2e --sort-by=.lastTimestamp || true
+          kubectl -n opcua-gds-push logs deploy/opcua-gds-push --tail=300 || true
+          kubectl -n e2e logs deploy/opcua-test-server --tail=100 || true

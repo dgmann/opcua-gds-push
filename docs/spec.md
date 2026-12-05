@@ -22,7 +22,7 @@ The project consists of two parts in one repository:
 1. **Core library**: a .NET library without any Kubernetes dependency. It implements the role of the **CertificateManager in the push model** (OPC 10000-12) on top of the OPC Foundation UA-.NETStandard stack 2.0. It connects as a client to a server's `ServerConfiguration` object, has the server create a CSR, hands the CSR to a pluggable signer, validates the result, writes certificate and trust list to the server and activates both with `ApplyChanges`. It can be embedded in any .NET application or existing operator.
 2. **Operator**: a Kubernetes operator built on the core library. Each OPC UA server is a declarative resource in Git. The operator schedules renewals, uses cert-manager as the signer and reports state through the resource status, events and metrics.
 
-Signing is an abstraction of the core. The cert-manager signer is a separate package that depends on the Kubernetes client but not on the operator, so existing operators can use core and signer without the operator. cert-manager itself decouples the project from the CA backend: any issuer that fulfils the issuer contract works. CRLs are fetched backend-neutrally from the CRL Distribution Points of the CA certificates. Instead of revocation, certificates are short-lived and renewed automatically: a device is locked out by no longer renewing its certificate.
+Signing is an abstraction of the core. The cert-manager signer is a separate package that depends on the Kubernetes client but not on the operator, so existing operators can use core and signer without the operator. cert-manager itself decouples the project from the CA backend: any issuer that fulfils the issuer contract works. CRLs are fetched backend-neutrally from the CRL distribution points the CA writes into the certificates it issues. Instead of revocation, certificates are short-lived and renewed automatically: a device is locked out by no longer renewing its certificate.
 
 ## User Stories
 
@@ -133,7 +133,7 @@ An issuer is suitable when it:
 - sets the key usages `digitalSignature`, `nonRepudiation` (cert-manager: `content commitment`) and, for RSA, also `keyEncipherment` and `dataEncipherment`;
 - sets the extended key usages `serverAuth` and `clientAuth`;
 - is a private CA, not a public ACME CA;
-- has CA certificates with a CRL Distribution Point that serves a reachable, regularly renewed CRL;
+- writes a CRL distribution point into the certificates it issues that serves a reachable, regularly renewed CRL over HTTP (OpenBao, Vault and step-ca do this);
 - supports the key types in use (RSA 2048–4096, ECDSA P-256/P-384); ECC certificates must be signed with an ECDSA CA key and RSA certificates with an RSA CA key, as the OPC UA security profiles require, so each key family needs its own issuer. Brainpool curves are not supported because cert-manager (Go crypto) cannot handle them.
 - The plain cert-manager `CA` issuer does not fulfil the contract (no CRL). It is good enough for development and tests without CRL checks, not for production.
 
@@ -142,7 +142,8 @@ An issuer is suitable when it:
 - A violation stops the push and returns a typed error with the reason. The certificate currently on the device stays unchanged.
 
 **CRL and revocation**
-- CRLs are fetched over HTTP from the CDP URLs of the CA certificates, cached and pushed again before their `nextUpdate` (with a margin). There is no backend-specific code. The CRL source is an abstraction in core, so consumers can supply CRLs differently.
+- CRLs are fetched over HTTP, cached and pushed again before their `nextUpdate` (with a margin). There is no backend-specific code. The CRL source is an abstraction in core, so consumers can supply CRLs differently.
+- The URL of a CA's own CRL is in the CRL distribution point of the certificates the CA issued; the extension in a CA certificate points to the parent's CRL, and roots usually have none. The CRL source therefore learns the URLs from issued certificates: the operator's client certificate, which usually comes from the same CA, and every certificate it pushes. For other CAs, `trustList.crlDistributionPoints` configures them. A CRL is only used when the CA signed it.
 - Revocation of individual device certificates is not supported. Instead, lifetimes are short (default 30 days, renewal after 20 days). Disabling or deleting the resource ends renewal. The trust lists of the other servers are not changed, because the certificate expires on its own.
 - If the CRL cannot be fetched, the last pushed CRL stays valid until its `nextUpdate`; after that the operator alerts.
 
@@ -169,7 +170,7 @@ An issuer is suitable when it:
 - Unit tests for the validation with valid and deliberately broken certificates (missing URI SAN, wrong usages, incomplete chain, empty DN, wrong curve) and for the renewal policy.
 - Stack behaviour tests pin the push management behaviour of the OPC UA stack that the workflow relies on (ADR 0001). They run against a minimal test server built on the stack and fail when a stack update changes that behaviour.
 - Core integration tests against the same test server with the local test signer, without Kubernetes: first issuance, renewal, trust list and CRL update, validation failure, concurrent transaction, connection loss between `UpdateCertificate` and `ApplyChanges`.
-- Signer and operator integration tests in a short-lived cluster (kind) with cert-manager, approver-policy and an issuer that fulfils the contract (step-ca or Vault in dev mode): issuance through cert-manager, rejection by policy, status and events.
+- Signer and operator integration tests in a short-lived cluster (kind) with cert-manager and an issuer that fulfils the contract (OpenBao in dev mode as PKI with CRL). The operator is installed with its Helm chart and drives the test server, running as a pod, through first issuance, metrics, manual and automatic renewal, a certificate without `clientAuth` that must be refused, a request the issuer rejects, disabling and deletion with garbage collection of the requests (`tests/e2e`). Tests with approver-policy follow.
 - The build check `GDSPUSH001` ensures that core and the testing package do not reference Kubernetes, signer or operator assemblies, including transitive references.
 - Interop tests against at least one real third-party device before production use, because push implementations differ in trust list limits, CSR support and behaviour after `ApplyChanges`.
 

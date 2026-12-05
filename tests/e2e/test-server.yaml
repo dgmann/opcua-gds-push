@@ -1,0 +1,71 @@
+# The push test server standing in for a device. Before the first push it trusts the OpenBao CA and
+# its CRL, so that it accepts the operator's client certificate.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: e2e
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opcua-test-server
+  namespace: e2e
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: opcua-test-server
+  template:
+    metadata:
+      labels:
+        app: opcua-test-server
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: server
+          image: opcua-gds-push-test-server:e2e
+          imagePullPolicy: Never
+          env:
+            - name: OPCUA_HOST_NAME
+              value: opcua-test-server.e2e.svc
+            - name: OPCUA_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: test-server-admin
+                  key: password
+            - name: OPCUA_TRUSTED_CERTIFICATE_URLS
+              value: http://openbao.pki.svc:8200/v1/pki/ca
+            - name: OPCUA_TRUSTED_CRL_URLS
+              value: http://openbao.pki.svc:8200/v1/pki/crl
+          ports:
+            - name: opcua
+              containerPort: 4840
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: pki
+              mountPath: /pki
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: pki
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opcua-test-server
+  namespace: e2e
+spec:
+  selector:
+    app: opcua-test-server
+  ports:
+    - name: opcua
+      port: 4840
+      targetPort: opcua

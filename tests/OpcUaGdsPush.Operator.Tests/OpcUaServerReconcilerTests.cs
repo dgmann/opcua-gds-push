@@ -195,6 +195,7 @@ public sealed class OpcUaServerReconcilerTests
                 env.Sessions,
                 new SignerFactory(env.Ca),
                 new FixedCrlSource(crl),
+                new StaticClientIdentityProvider(env.Identity),
                 Resources,
                 Options.Create(new OperatorOptions()),
                 TimeProvider.System,

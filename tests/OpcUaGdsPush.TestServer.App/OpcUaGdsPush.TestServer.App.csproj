@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>Runs the push test server as a container, standing in for a device in the end-to-end tests.</Description>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Container">
+    <EnableSdkContainerSupport>true</EnableSdkContainerSupport>
+    <ContainerBaseImage>mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled</ContainerBaseImage>
+    <ContainerRepository>opcua-gds-push-test-server</ContainerRepository>
+    <!-- Numeric, so that runAsNonRoot can verify it: the app user of the .NET images. -->
+    <ContainerUser>1654</ContainerUser>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpcUaGdsPush.TestServer\OpcUaGdsPush.TestServer.csproj" />
+  </ItemGroup>
+
+</Project>

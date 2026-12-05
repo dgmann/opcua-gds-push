@@ -13,7 +13,8 @@
     <ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled</ContainerBaseImage>
     <ContainerRegistry>ghcr.io</ContainerRegistry>
     <ContainerRepository>dgmann/opcua-gds-push-operator</ContainerRepository>
-    <ContainerUser>app</ContainerUser>
+    <!-- Numeric, so that runAsNonRoot can verify it: the app user of the .NET images. -->
+    <ContainerUser>1654</ContainerUser>
   </PropertyGroup>
 
   <ItemGroup>

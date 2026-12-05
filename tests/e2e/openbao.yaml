@@ -1,0 +1,103 @@
+# OpenBao in dev mode as a PKI with CRL and CRL distribution point, standing in for the issuer of a
+# real installation. Dev mode keeps everything in memory and must never be used outside tests.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pki
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openbao
+  namespace: pki
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: openbao
+  template:
+    metadata:
+      labels:
+        app: openbao
+    spec:
+      containers:
+        - name: openbao
+          image: quay.io/openbao/openbao:2.7.3
+          args:
+            - server
+            - -dev
+            - -dev-root-token-id=root
+            - -dev-listen-address=0.0.0.0:8200
+          env:
+            - name: SKIP_SETCAP
+              value: "true"
+          ports:
+            - name: http
+              containerPort: 8200
+          readinessProbe:
+            httpGet:
+              path: /v1/sys/health
+              port: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openbao
+  namespace: pki
+spec:
+  selector:
+    app: openbao
+  ports:
+    - name: http
+      port: 8200
+      targetPort: http
+---
+# Dev root token for the cert-manager issuers.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: openbao-token
+  namespace: cert-manager
+stringData:
+  token: root
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: openbao-opcua
+spec:
+  vault:
+    server: http://openbao.pki.svc:8200
+    path: pki/sign/opcua
+    auth:
+      tokenSecretRef:
+        name: openbao-token
+        key: token
+---
+# Issues certificates without clientAuth: the operator must refuse to push them.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: openbao-no-client-auth
+spec:
+  vault:
+    server: http://openbao.pki.svc:8200
+    path: pki/sign/no-client-auth
+    auth:
+      tokenSecretRef:
+        name: openbao-token
+        key: token
+---
+# Rejects the test server's ApplicationUri: the signer must report the rejection.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: openbao-strict
+spec:
+  vault:
+    server: http://openbao.pki.svc:8200
+    path: pki/sign/strict
+    auth:
+      tokenSecretRef:
+        name: openbao-token
+        key: token

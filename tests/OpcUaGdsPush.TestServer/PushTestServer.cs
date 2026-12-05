@@ -48,13 +48,28 @@ public sealed class PushTestServer : IAsyncDisposable
         ILoggerProvider? loggerProvider = null,
         IEnumerable<byte[]>? trustedCertificates = null,
         IEnumerable<byte[]>? trustedCrls = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        await StartAsync(new PushTestServerOptions
+        {
+            PkiRoot = pkiRoot,
+            Port = port,
+            AdminPassword = adminPassword,
+            LoggerProvider = loggerProvider,
+            TrustedCertificates = trustedCertificates,
+            TrustedCrls = trustedCrls,
+        }, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Starts the server with the given options.</summary>
+    public static async Task<PushTestServer> StartAsync(PushTestServerOptions options, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(options);
+        var (pkiRoot, port, adminPassword, loggerProvider) = (options.PkiRoot, options.Port, options.AdminPassword, options.LoggerProvider);
+        var (trustedCertificates, trustedCrls) = (options.TrustedCertificates, options.TrustedCrls);
         // Bootstrap: what the device trusts before the first push, for example the operator's CA and its CRL.
         await WriteAllAsync(Path.Combine(pkiRoot, "trusted", "certs"), ".der", trustedCertificates, cancellationToken).ConfigureAwait(false);
         await WriteAllAsync(Path.Combine(pkiRoot, "trusted", "crl"), ".crl", trustedCrls, cancellationToken).ConfigureAwait(false);
 
-        var endpointUrl = $"opc.tcp://localhost:{port}/PushTestServer";
+        var endpointUrl = $"opc.tcp://{options.HostName}:{port}/PushTestServer";
 
         var users = new LinqUserDatabase();
         // Roles stored in the user database are not granted by the DI authenticators;
@@ -104,7 +119,7 @@ public sealed class PushTestServer : IAsyncDisposable
         await host.StartAsync(cancellationToken).ConfigureAwait(false);
 
         // The hosted server may still be binding its listener when StartAsync returns.
-        await WaitUntilListeningAsync(port, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+        await WaitUntilListeningAsync(options.HostName, port, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
         return new PushTestServer(host, endpointUrl, pkiRoot);
     }
 
@@ -119,16 +134,17 @@ public sealed class PushTestServer : IAsyncDisposable
         }
     }
 
-    private static async Task WaitUntilListeningAsync(int port, TimeSpan timeout, CancellationToken cancellationToken)
+    private static async Task WaitUntilListeningAsync(string hostName, int port, TimeSpan timeout, CancellationToken cancellationToken)
     {
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(timeout);
-        while (true)
+        for (var attempt = 0; ; attempt++)
         {
             try
             {
+                // The listener may be bound to all interfaces or only to the host name's address.
                 using var client = new System.Net.Sockets.TcpClient();
-                await client.ConnectAsync(System.Net.IPAddress.Loopback, port, timeoutSource.Token).ConfigureAwait(false);
+                await client.ConnectAsync(attempt % 2 == 0 ? "localhost" : hostName, port, timeoutSource.Token).ConfigureAwait(false);
                 return;
             }
             catch (System.Net.Sockets.SocketException)

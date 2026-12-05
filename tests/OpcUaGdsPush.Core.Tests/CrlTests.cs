@@ -30,16 +30,54 @@ public sealed class CrlTests
     [Fact]
     public void DistributionPointIsReadFromTheCaCertificate()
     {
-        using var ca = new LocalTestSigner(new LocalTestSignerOptions { CrlDistributionPoint = CrlUri });
+        using var ca = new LocalTestSigner(new LocalTestSignerOptions { CrlDistributionPoint = CrlUri, CrlDistributionPointInCaCertificate = true });
 
         Assert.Equal([CrlUri.AbsoluteUri], X509Asn1.GetCrlDistributionPointUris(ca.Certificate));
+    }
+
+    [Fact]
+    public async Task CdpSourceLearnsTheDistributionPointFromAnIssuedCertificate()
+    {
+        // Like OpenBao, Vault or step-ca: the CA certificate has no distribution point, issued certificates do.
+        using var ca = new LocalTestSigner(new LocalTestSignerOptions { CrlDistributionPoint = CrlUri });
+        using var signed = await ca.SignAsync(new SigningRequest(TestCertificates.CreateCsr(CertificateType.RsaSha256), TestCertificates.Profile()), TestContext.Current.CancellationToken);
+        var issued = signed.Certificate;
+        using var http = new HttpClient(new CrlHandler(() => ca.CreateCrl().RawData.ToArray()));
+        var source = new CdpCrlSource(http);
+        var ct = TestContext.Current.CancellationToken;
+        Assert.Empty(X509Asn1.GetCrlDistributionPointUris(ca.Certificate));
+
+        var missing = await Assert.ThrowsAsync<GdsPushException>(async () => await source.GetCrlAsync(ca.Certificate, ct));
+        Assert.Equal(GdsPushErrorKind.CrlUnavailable, missing.Kind);
+
+        source.AddDistributionPoints(issued);
+        Assert.True((await source.GetCrlAsync(ca.Certificate, ct)).IsIssuedBy(ca.Certificate));
+    }
+
+    [Fact]
+    public async Task CdpSourceUsesConfiguredDistributionPointsOfTheCaOnly()
+    {
+        using var ca = new LocalTestSigner();
+        using var other = new LocalTestSigner(new LocalTestSignerOptions { CaSubject = "CN=Other CA" });
+        var handler = new CrlHandler(() => ca.CreateCrl().RawData.ToArray());
+        using var http = new HttpClient(handler);
+        var source = new CdpCrlSource(http);
+        var ct = TestContext.Current.CancellationToken;
+
+        source.AddDistributionPoints(other.Certificate.SubjectName, [CrlUri]);
+        await Assert.ThrowsAsync<GdsPushException>(async () => await source.GetCrlAsync(ca.Certificate, ct));
+        Assert.Equal(0, handler.Calls);
+
+        source.AddDistributionPoints(ca.Certificate.SubjectName, [CrlUri, new Uri("ldap://ignored.example.test/crl")]);
+        Assert.True((await source.GetCrlAsync(ca.Certificate, ct)).IsIssuedBy(ca.Certificate));
+        Assert.Equal(1, handler.Calls);
     }
 
     [Fact]
     public async Task CdpSourceFetchesOnceAndCachesUntilTheRefreshMargin()
     {
         var time = new ManualTimeProvider(DateTimeOffset.UtcNow);
-        using var ca = new LocalTestSigner(new LocalTestSignerOptions { CrlDistributionPoint = CrlUri, TimeProvider = time });
+        using var ca = new LocalTestSigner(new LocalTestSignerOptions { CrlDistributionPoint = CrlUri, CrlDistributionPointInCaCertificate = true, TimeProvider = time });
         var handler = new CrlHandler(() => ca.CreateCrl().RawData.ToArray());
         using var http = new HttpClient(handler);
         var source = new CdpCrlSource(http, timeProvider: time);
@@ -60,7 +98,7 @@ public sealed class CrlTests
     public async Task CdpSourceFallsBackToTheCachedCrlWhileItIsValid()
     {
         var time = new ManualTimeProvider(DateTimeOffset.UtcNow);
-        using var ca = new LocalTestSigner(new LocalTestSignerOptions { CrlDistributionPoint = CrlUri, TimeProvider = time });
+        using var ca = new LocalTestSigner(new LocalTestSignerOptions { CrlDistributionPoint = CrlUri, CrlDistributionPointInCaCertificate = true, TimeProvider = time });
         var handler = new CrlHandler(() => ca.CreateCrl().RawData.ToArray());
         using var http = new HttpClient(handler);
         var source = new CdpCrlSource(http, timeProvider: time);
@@ -80,7 +118,7 @@ public sealed class CrlTests
     [Fact]
     public async Task CdpSourceRejectsACrlOfAnotherCa()
     {
-        using var ca = new LocalTestSigner(new LocalTestSignerOptions { CrlDistributionPoint = CrlUri });
+        using var ca = new LocalTestSigner(new LocalTestSignerOptions { CrlDistributionPoint = CrlUri, CrlDistributionPointInCaCertificate = true });
         using var impostor = new LocalTestSigner(new LocalTestSignerOptions { CaSubject = ca.Certificate.Subject });
         using var http = new HttpClient(new CrlHandler(() => impostor.CreateCrl().RawData.ToArray()));
         var source = new CdpCrlSource(http);

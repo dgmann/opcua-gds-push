@@ -10,8 +10,10 @@
     <Project Path="tests/OpcUaGdsPush.CertManager.Tests/OpcUaGdsPush.CertManager.Tests.csproj" />
     <Project Path="tests/OpcUaGdsPush.Core.IntegrationTests/OpcUaGdsPush.Core.IntegrationTests.csproj" />
     <Project Path="tests/OpcUaGdsPush.Core.Tests/OpcUaGdsPush.Core.Tests.csproj" />
+    <Project Path="tests/OpcUaGdsPush.Operator.E2ETests/OpcUaGdsPush.Operator.E2ETests.csproj" />
     <Project Path="tests/OpcUaGdsPush.Operator.Tests/OpcUaGdsPush.Operator.Tests.csproj" />
     <Project Path="tests/OpcUaGdsPush.StackBehavior.Tests/OpcUaGdsPush.StackBehavior.Tests.csproj" />
+    <Project Path="tests/OpcUaGdsPush.TestServer.App/OpcUaGdsPush.TestServer.App.csproj" />
     <Project Path="tests/OpcUaGdsPush.TestServer/OpcUaGdsPush.TestServer.csproj" />
   </Folder>
 </Solution>
