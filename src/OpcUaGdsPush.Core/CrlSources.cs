@@ -21,7 +21,10 @@ public interface ICrlSource
 /// <summary>Settings for <see cref="CdpCrlSource"/>.</summary>
 public sealed record CdpCrlSourceOptions
 {
-    /// <summary>A cached CRL is fetched again this long before its next update. Default: one day.</summary>
+    /// <summary>
+    /// A cached CRL is fetched again this long before its next update, but at most a fifth of its
+    /// validity period before. Default: one day.
+    /// </summary>
     public TimeSpan RefreshMargin { get; init; } = TimeSpan.FromDays(1);
 }
 
@@ -40,7 +43,8 @@ public sealed record CdpCrlSourceOptions
 /// </para>
 /// <para>
 /// A CRL is used only when the CA signed it and its next update has not passed. CRLs are cached
-/// until <see cref="CdpCrlSourceOptions.RefreshMargin"/> before their next update. If fetching fails,
+/// until <see cref="CdpCrlSourceOptions.RefreshMargin"/> before their next update, or until four fifths
+/// of their validity period for short-lived CRLs. If fetching fails,
 /// the cached CRL is returned as long as it is still valid.
 /// </para>
 /// </remarks>
@@ -97,7 +101,8 @@ public sealed partial class CdpCrlSource : ICrlSource
         var key = issuer.Thumbprint;
 
         _cache.TryGetValue(key, out var cached);
-        if (cached?.NextUpdate is { } cachedNextUpdate && now < cachedNextUpdate - _options.RefreshMargin)
+        if (cached?.NextUpdate is { } cachedNextUpdate
+            && now < CertificateRevocationList.RefreshAt(cached.ThisUpdate, cachedNextUpdate, _options.RefreshMargin))
         {
             return cached;
         }

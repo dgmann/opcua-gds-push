@@ -282,6 +282,11 @@ spec:
                     format: date-time
                     nullable: true
                     type: string
+                  crlThisUpdate:
+                    description: Issue time of the CRL with the earliest next update; limits the refresh margin for short-lived CRLs.
+                    format: date-time
+                    nullable: true
+                    type: string
                   trustedCertificates:
                     format: int32
                     type: integer

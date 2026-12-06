@@ -72,6 +72,32 @@ public sealed class RenewalPolicyTests
         Assert.Equal(crlNextUpdate.AddDays(-1), decision.NextEvaluation);
     }
 
+    [Fact]
+    public void ShortLivedCrlIsRefreshedAfterFourFifthsOfItsValidity()
+    {
+        // An 8 hour CRL with the default one day margin would be due from the moment it is issued.
+        var crlThisUpdate = NotBefore.AddDays(1);
+        var crlNextUpdate = crlThisUpdate.AddHours(8);
+        var state = Installed() with { CrlThisUpdate = crlThisUpdate, CrlNextUpdate = crlNextUpdate };
+
+        var fresh = _policy.Evaluate(state, crlThisUpdate.AddMinutes(5));
+        var late = _policy.Evaluate(state, crlThisUpdate.AddHours(6.5));
+
+        Assert.Equal(new RenewalDecision(false, false, RenewalReason.NotDue, crlThisUpdate.AddHours(6.4)), fresh);
+        Assert.Equal(RenewalReason.CrlExpiring, late.Reason);
+    }
+
+    [Fact]
+    public void LongLivedCrlKeepsTheFullMargin()
+    {
+        var crlThisUpdate = NotBefore;
+        var crlNextUpdate = NotBefore.AddDays(7);
+
+        var decision = _policy.Evaluate(Installed() with { CrlThisUpdate = crlThisUpdate, CrlNextUpdate = crlNextUpdate }, NotBefore.AddDays(1));
+
+        Assert.Equal(crlNextUpdate.AddDays(-1), decision.NextEvaluation);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

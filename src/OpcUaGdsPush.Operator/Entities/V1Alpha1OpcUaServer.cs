@@ -248,6 +248,10 @@ public sealed class TrustListStatus
     [JsonPropertyName("crlNextUpdate")]
     public DateTime? CrlNextUpdate { get; set; }
 
+    [Description("Issue time of the CRL with the earliest next update; limits the refresh margin for short-lived CRLs.")]
+    [JsonPropertyName("crlThisUpdate")]
+    public DateTime? CrlThisUpdate { get; set; }
+
     [JsonPropertyName("appliedAt")]
     public DateTime AppliedAt { get; set; }
 }

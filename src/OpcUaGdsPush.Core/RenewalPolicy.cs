@@ -6,7 +6,10 @@ public sealed record RenewalPolicyOptions
     /// <summary>Fraction of the certificate lifetime after which it is renewed. Default: two thirds.</summary>
     public double RenewAfterFraction { get; init; } = 2.0 / 3.0;
 
-    /// <summary>How long before a CRL's next update the trust list is refreshed. Default: one day.</summary>
+    /// <summary>
+    /// How long before a CRL's next update the trust list is refreshed, at most a fifth of the CRL's
+    /// validity period when <see cref="RenewalState.CrlThisUpdate"/> is known. Default: one day.
+    /// </summary>
     public TimeSpan CrlRefreshMargin { get; init; } = TimeSpan.FromDays(1);
 }
 
@@ -21,6 +24,12 @@ public sealed record RenewalState
 
     /// <summary>Earliest next update of the CRLs in the server's trust list; null if unknown.</summary>
     public DateTimeOffset? CrlNextUpdate { get; init; }
+
+    /// <summary>
+    /// Issue time of the CRL whose next update is <see cref="CrlNextUpdate"/>; null if unknown. It caps the
+    /// refresh margin for short-lived CRLs; without it the full <see cref="RenewalPolicyOptions.CrlRefreshMargin"/> applies.
+    /// </summary>
+    public DateTimeOffset? CrlThisUpdate { get; init; }
 
     /// <summary>True when the desired profile differs from the one the installed certificate was issued for.</summary>
     public bool ProfileChanged { get; init; }
@@ -103,7 +112,9 @@ public sealed class RenewalPolicy
             return new(true, true, RenewalReason.RenewalWindowReached, now);
         }
 
-        var refreshCrlAt = state.CrlNextUpdate - _options.CrlRefreshMargin;
+        var refreshCrlAt = state.CrlNextUpdate is { } crlNextUpdate
+            ? CertificateRevocationList.RefreshAt(state.CrlThisUpdate, crlNextUpdate, _options.CrlRefreshMargin)
+            : (DateTimeOffset?)null;
         if (refreshCrlAt is { } crlDue && now >= crlDue)
         {
             return new(false, true, RenewalReason.CrlExpiring, now);

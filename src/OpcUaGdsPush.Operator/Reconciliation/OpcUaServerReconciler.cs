@@ -30,6 +30,7 @@ internal sealed partial class OpcUaServerReconciler(
     private static readonly TimeSpan MinRequeue = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromHours(1);
     private static readonly TimeSpan InvalidConfigurationRetry = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan MaxCrlRetry = TimeSpan.FromHours(1);
 
     public async Task<ReconcileOutcome> ReconcileAsync(V1Alpha1OpcUaServer server, CancellationToken cancellationToken)
     {
@@ -96,6 +97,7 @@ internal sealed partial class OpcUaServerReconciler(
                     CertificateNotBefore = status.Certificate?.NotBefore is { } notBefore ? Utc(notBefore) : null,
                     CertificateNotAfter = status.Certificate?.NotAfter is { } notAfter ? Utc(notAfter) : null,
                     CrlNextUpdate = status.TrustList?.CrlNextUpdate is { } crlNextUpdate ? Utc(crlNextUpdate) : null,
+                    CrlThisUpdate = status.TrustList?.CrlThisUpdate is { } crlThisUpdate ? Utc(crlThisUpdate) : null,
                     ProfileChanged = status.Certificate is not null && status.Certificate.ProfileHash != profileHash,
                 };
                 var decision = policy.Evaluate(state, now);
@@ -152,8 +154,13 @@ internal sealed partial class OpcUaServerReconciler(
                     CertificateNotBefore = Utc(status.Certificate.NotBefore),
                     CertificateNotAfter = Utc(status.Certificate.NotAfter),
                     CrlNextUpdate = status.TrustList?.CrlNextUpdate is { } nextCrl ? Utc(nextCrl) : null,
-                }, now).NextEvaluation;
-                var requeue = Clamp(next - now, MinRequeue, options.Value.MaxRequeueInterval);
+                    CrlThisUpdate = status.TrustList?.CrlThisUpdate is { } issuedCrl ? Utc(issuedCrl) : null,
+                }, now);
+                var requeue = next is { Reason: RenewalReason.CrlExpiring } && status.TrustList?.CrlNextUpdate is { } expiring
+                    // The pushed CRL is still due for a refresh: the CA has not published a newer one yet.
+                    // Ask again after a tenth of its remaining validity instead of every minute.
+                    ? Clamp((Utc(expiring) - now) / 10, MinRequeue, MaxCrlRetry)
+                    : Clamp(next.NextEvaluation - now, MinRequeue, options.Value.MaxRequeueInterval);
                 status.NextEvaluation = (now + requeue).UtcDateTime;
                 return new ReconcileOutcome(status, requeue, events);
             }
@@ -303,6 +310,7 @@ internal sealed partial class OpcUaServerReconciler(
             ContentHash = hash,
             TrustedCertificates = trustList.TrustedCertificates.Count,
             CrlNextUpdate = result.CrlNextUpdate?.UtcDateTime,
+            CrlThisUpdate = result.CrlThisUpdate?.UtcDateTime,
             AppliedAt = result.Updated || status.TrustList is null ? now.UtcDateTime : status.TrustList.AppliedAt,
         };
     }

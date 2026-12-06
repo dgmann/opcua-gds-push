@@ -77,16 +77,20 @@ public sealed class TrustListContent
     /// The earliest next update of all CRLs in the trust list; null when there is no CRL with a next update.
     /// CRLs that cannot be parsed are ignored.
     /// </summary>
-    public DateTimeOffset? EarliestCrlNextUpdate()
+    public DateTimeOffset? EarliestCrlNextUpdate() => EarliestExpiringCrl()?.NextUpdate;
+
+    /// <summary>The CRL with the earliest next update; null when there is none. CRLs that cannot be parsed are ignored.</summary>
+    internal CertificateRevocationList? EarliestExpiringCrl()
     {
-        DateTimeOffset? earliest = null;
+        CertificateRevocationList? earliest = null;
         foreach (var entry in TrustedCrls.Concat(IssuerCrls))
         {
             try
             {
-                if (CertificateRevocationList.Parse(entry).NextUpdate is { } next && (earliest is null || next < earliest))
+                var crl = CertificateRevocationList.Parse(entry);
+                if (crl.NextUpdate is { } next && (earliest is null || next < earliest.NextUpdate))
                 {
-                    earliest = next;
+                    earliest = crl;
                 }
             }
             catch (System.Security.Cryptography.CryptographicException)

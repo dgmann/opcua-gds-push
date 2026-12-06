@@ -20,7 +20,9 @@ public sealed record CertificateRenewalOptions
 /// <param name="Updated">True when the trust list was written and applied; false when it was already current.</param>
 /// <param name="TrustList">The trust list now applied on the server.</param>
 /// <param name="CrlNextUpdate">Earliest next update of the CRLs in the trust list.</param>
-public sealed record TrustListUpdateResult(bool Updated, TrustListContent TrustList, DateTimeOffset? CrlNextUpdate);
+/// <param name="CrlThisUpdate">Issue time of the CRL with that next update; pass it to <see cref="RenewalState.CrlThisUpdate"/>.</param>
+public sealed record TrustListUpdateResult(
+    bool Updated, TrustListContent TrustList, DateTimeOffset? CrlNextUpdate, DateTimeOffset? CrlThisUpdate = null);
 
 /// <summary>Result of a certificate renewal. Owns the certificates.</summary>
 public sealed class RenewalResult : IDisposable
@@ -190,14 +192,15 @@ public sealed partial class CertificateRenewal
     private async Task<TrustListUpdateResult> UpdateTrustListCoreAsync(
         PushTarget target, TrustListContent desired, CancellationToken cancellationToken)
     {
-        var crlNextUpdate = desired.EarliestCrlNextUpdate();
+        var earliestCrl = desired.EarliestExpiringCrl();
+        var (crlNextUpdate, crlThisUpdate) = (earliestCrl?.NextUpdate, earliestCrl?.ThisUpdate);
         var session = await _sessions.OpenAsync(target, cancellationToken).ConfigureAwait(false);
         await using (session.ConfigureAwait(false))
         {
             var current = await session.ReadTrustListAsync(cancellationToken).ConfigureAwait(false);
             if (current.Matches(desired))
             {
-                return new TrustListUpdateResult(false, desired, crlNextUpdate);
+                return new TrustListUpdateResult(false, desired, crlNextUpdate, crlThisUpdate);
             }
 
             await RunStagedAsync(session, async () =>
@@ -210,7 +213,7 @@ public sealed partial class CertificateRenewal
         }
 
         LogTrustListUpdated(_logger, target.EndpointUrl, desired.TrustedCertificates.Count, desired.TrustedCrls.Count);
-        return new TrustListUpdateResult(true, desired, crlNextUpdate);
+        return new TrustListUpdateResult(true, desired, crlNextUpdate, crlThisUpdate);
     }
 
     private async Task<SigningResult> PushCertificateAsync(
