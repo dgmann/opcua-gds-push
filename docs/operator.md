@@ -90,7 +90,7 @@ NAMESPACE   NAME     ENDPOINT                             READY   REASON   EXPIR
 plant       press4   opc.tcp://press4.example.test:4840   True    Ready    2027-01-04T11:01:27Z
 ```
 
-`status.certificate` holds the serial number, SHA-256 fingerprint, issuer, validity and the time of the `ApplyChanges` that activated it. `status.trustList` holds the number of trusted certificates, the earliest CRL `nextUpdate` and when the trust list was applied. Events record every issued certificate, trust list update and error.
+`status.certificate` holds the serial number, SHA-256 fingerprint, issuer, validity and the time of the `ApplyChanges` that activated it. `status.trustList` holds the number of trusted certificates, the earliest CRL `nextUpdate` with the issue time of that CRL, and when the trust list was applied. Events record every issued certificate, trust list update and error.
 
 | Condition | False means |
 |---|---|
@@ -99,7 +99,7 @@ plant       press4   opc.tcp://press4.example.test:4840   True    Ready    2027-
 | `TrustListCurrent` | No valid CRL, or the trust list is too large for the device. |
 | `Ready` | Any of the above, a configuration error, or `disabled`. |
 
-The operator checks a healthy server again at the next renewal point or CRL refresh, at least every 12 hours. Configuration errors are retried after five minutes, other errors with exponential backoff from one minute up to one hour; a change to the resource triggers an immediate retry.
+The operator checks a healthy server again at the next renewal point or CRL refresh, at least every 12 hours. A CRL is refreshed one day before its `nextUpdate`, or after four fifths of its validity if it lives shorter than five days. If the CA has not published a newer CRL by then, the operator asks again after a tenth of the remaining validity, between one minute and one hour later. Configuration errors are retried after five minutes, other errors with exponential backoff from one minute up to one hour; a change to the resource triggers an immediate retry.
 
 Changes of the referenced Secrets and ConfigMaps, such as a new CA in the bundle or new credentials, are picked up within about a minute: the operator reads their metadata periodically and reconciles the servers that refer to a changed object. It reads only the objects it is told about, with the `get` permission it already has; a watch would need `list` on Secrets, which allows reading all of them. With many distinct objects the check is limited to `referenceCheck.requestsPerSecond` (default 5), so a round takes longer instead of loading the API server: 1000 per-device credential Secrets are checked about every 3½ minutes. Objects shared by many servers, such as one CA bundle, are read once per round.
 

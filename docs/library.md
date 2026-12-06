@@ -90,11 +90,11 @@ To update only the trust list, for example when a new CRL is published, call `Up
 
 ## When to renew
 
-`RenewalPolicy.Evaluate` is a pure function: from the validity of the current certificate, the earliest CRL `nextUpdate` and whether the profile changed, it returns whether a renewal or a trust list update is due and when to ask again. Defaults: renew after two thirds of the lifetime, refresh CRLs one day before their `nextUpdate`.
+`RenewalPolicy.Evaluate` is a pure function: from the validity of the current certificate, the earliest CRL `nextUpdate` and whether the profile changed, it returns whether a renewal or a trust list update is due and when to ask again. Defaults: renew after two thirds of the lifetime, refresh CRLs one day before their `nextUpdate`, but no earlier than four fifths into their validity, so CRLs that live a day or less are not due as soon as they are issued. Pass `TrustListUpdateResult.CrlThisUpdate` as `RenewalState.CrlThisUpdate` to get that limit.
 
 ## CRLs
 
-`CdpCrlSource` fetches CRLs over HTTP and caches them until shortly before their `nextUpdate`. A CA publishes the URL of its own CRL in the certificates it issues, not in its own certificate. Register a certificate the CA issued, or the URL itself:
+`CdpCrlSource` fetches CRLs over HTTP and caches them until shortly before their `nextUpdate`: one day, or a fifth of their validity for short-lived CRLs. A CA publishes the URL of its own CRL in the certificates it issues, not in its own certificate. Register a certificate the CA issued, or the URL itself:
 
 ```csharp
 crlSource.AddDistributionPoints(clientCertificate);           // learns the CDP of the client certificate's issuer

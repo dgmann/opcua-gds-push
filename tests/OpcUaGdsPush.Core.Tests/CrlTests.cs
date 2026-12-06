@@ -95,6 +95,33 @@ public sealed class CrlTests
     }
 
     [Fact]
+    public async Task CdpSourceCachesAShortLivedCrlForFourFifthsOfItsValidity()
+    {
+        var time = new ManualTimeProvider(DateTimeOffset.UtcNow);
+        using var ca = new LocalTestSigner(new LocalTestSignerOptions
+        {
+            CrlDistributionPoint = CrlUri,
+            CrlDistributionPointInCaCertificate = true,
+            CrlLifetime = TimeSpan.FromHours(8),
+            TimeProvider = time,
+        });
+        var handler = new CrlHandler(() => ca.CreateCrl().RawData.ToArray());
+        using var http = new HttpClient(handler);
+        var source = new CdpCrlSource(http, timeProvider: time);
+        var ct = TestContext.Current.CancellationToken;
+
+        // Valid from five minutes ago for 8 hours: refreshed 97 minutes before the next update.
+        var first = await source.GetCrlAsync(ca.Certificate, ct);
+        time.Advance(TimeSpan.FromHours(6));
+        Assert.Same(first, await source.GetCrlAsync(ca.Certificate, ct));
+        Assert.Equal(1, handler.Calls);
+
+        time.Advance(TimeSpan.FromMinutes(30));
+        Assert.NotSame(first, await source.GetCrlAsync(ca.Certificate, ct));
+        Assert.Equal(2, handler.Calls);
+    }
+
+    [Fact]
     public async Task CdpSourceFallsBackToTheCachedCrlWhileItIsValid()
     {
         var time = new ManualTimeProvider(DateTimeOffset.UtcNow);

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using k8s.Models;
@@ -109,6 +110,38 @@ public sealed class OpcUaServerReconcilerTests
     }
 
     [Fact]
+    public async Task ShortLivedCrlIsCheckedAgainAfterFourFifthsOfItsValidity()
+    {
+        // An 8 hour CRL: with an absolute one day margin it would be due on every reconcile.
+        await using var fixture = await Fixture.StartAsync(ca => Crl(ca, age: TimeSpan.FromMinutes(5), remaining: TimeSpan.FromHours(8)));
+        var server = fixture.Resource();
+
+        var first = await fixture.Reconciler.ReconcileAsync(server, Ct);
+        var second = await fixture.Reconciler.ReconcileAsync(server, Ct);
+
+        Assert.NotNull(first.Status.TrustList?.CrlThisUpdate);
+        Assert.InRange(first.RequeueAfter!.Value, TimeSpan.FromHours(6), TimeSpan.FromHours(6.5));
+        Assert.Empty(second.Events);
+        Assert.InRange(second.RequeueAfter!.Value, TimeSpan.FromHours(6), TimeSpan.FromHours(6.5));
+    }
+
+    [Fact]
+    public async Task DueCrlWithoutANewerOneIsRetriedAfterATenthOfItsRemainingValidity()
+    {
+        // The CRL is within its refresh window, but the CA has not published a newer one yet.
+        await using var fixture = await Fixture.StartAsync(ca => Crl(ca, age: TimeSpan.FromHours(7), remaining: TimeSpan.FromHours(1)));
+        var server = fixture.Resource();
+
+        var first = await fixture.Reconciler.ReconcileAsync(server, Ct);
+        var second = await fixture.Reconciler.ReconcileAsync(server, Ct);
+
+        AssertCondition(first.Status, OpcUaServerReconciler.ConditionReady, "True");
+        Assert.InRange(first.RequeueAfter!.Value, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(6));
+        Assert.Empty(second.Events);
+        Assert.InRange(second.RequeueAfter!.Value, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(6));
+    }
+
+    [Fact]
     public async Task MissingCredentialsAreAConfigurationError()
     {
         await using var fixture = await Fixture.StartAsync();
@@ -196,12 +229,20 @@ public sealed class OpcUaServerReconcilerTests
         return condition;
     }
 
+    private static CertificateRevocationList Crl(OpcUaGdsPush.Testing.LocalTestSigner ca, TimeSpan age, TimeSpan remaining)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var der = new CertificateRevocationListBuilder().Build(
+            ca.Certificate, 1, now + remaining, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now - age);
+        return CertificateRevocationList.Parse(der);
+    }
+
     private sealed class Fixture : IAsyncDisposable
     {
-        private Fixture(PushTestEnvironment env)
+        private Fixture(PushTestEnvironment env, Func<OpcUaGdsPush.Testing.LocalTestSigner, CertificateRevocationList>? createCrl)
         {
             Env = env;
-            var crl = env.Ca.CreateCrl();
+            var crl = createCrl is null ? env.Ca.CreateCrl() : createCrl(env.Ca);
             var target = env.Target();
             Resources.Set("ConfigMap", "opcua-ca", "ca.crt", env.Ca.Certificate.ExportCertificatePem());
             Resources.Set("Secret", "admin", "username", target.Credentials.UserName);
@@ -223,7 +264,8 @@ public sealed class OpcUaServerReconcilerTests
 
         public OpcUaServerReconciler Reconciler { get; }
 
-        public static async Task<Fixture> StartAsync() => new(await PushTestEnvironment.StartAsync(Ct));
+        public static async Task<Fixture> StartAsync(Func<OpcUaGdsPush.Testing.LocalTestSigner, CertificateRevocationList>? createCrl = null) =>
+            new(await PushTestEnvironment.StartAsync(Ct), createCrl);
 
         public V1Alpha1OpcUaServer Resource() => new()
         {

@@ -43,6 +43,29 @@ public sealed class CertificateRevocationList
     /// <summary>Time by which the next CRL will be issued; null if the CRL does not say.</summary>
     public DateTimeOffset? NextUpdate { get; }
 
+    /// <summary>The largest share of a CRL's validity period that is used as refresh margin.</summary>
+    internal const double MaxRefreshShare = 0.2;
+
+    /// <summary>
+    /// When a CRL valid from <paramref name="thisUpdate"/> to <paramref name="nextUpdate"/> should be
+    /// replaced: <paramref name="margin"/> before its next update, but never more than a fifth of its
+    /// validity period. Without the cap, a CRL that lives shorter than the margin would be due as soon
+    /// as it is issued. Without <paramref name="thisUpdate"/> the full margin applies.
+    /// </summary>
+    internal static DateTimeOffset RefreshAt(DateTimeOffset? thisUpdate, DateTimeOffset nextUpdate, TimeSpan margin)
+    {
+        if (thisUpdate is { } issued && nextUpdate > issued)
+        {
+            var share = (nextUpdate - issued) * MaxRefreshShare;
+            if (share < margin)
+            {
+                margin = share;
+            }
+        }
+
+        return nextUpdate - margin;
+    }
+
     /// <summary>Parses a DER encoded CRL.</summary>
     /// <exception cref="CryptographicException">The data is not a valid CRL.</exception>
     public static CertificateRevocationList Parse(ReadOnlyMemory<byte> der)
